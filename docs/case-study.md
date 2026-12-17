@@ -193,14 +193,18 @@ RDKit 2026.09.3, SciPy 1.17.1, NumPy 2.4.6.
 
 | Run | Compared against `evidence/` | Result |
 |---|---|---|
+| Maleic anhydride (def2-SVP) | `run3_verified/gaps.csv`, `gaps.md`, `audit.md` | Byte-identical |
+| | `run3_verified/audit.jsonl`, timestamps removed | Identical: same instability at ω = 0.4326, same re-tune to 0.3852, PASS |
+| | Console tuning trace | Identical: every ω and J to 4 decimals, both passes |
 | Formaldehyde (def2-SVP, basis check def2-SVPD) | `gaps.csv`, `audit.md` | Byte-identical |
 | | `audit.jsonl`, timestamps removed | Identical, record for record |
 | `test_refinement.py` | Log, timing lines removed | Identical: every ω and J to 4 decimals; PASS |
 
 The geometry is deterministic (fixed RDKit seed), and so is the whole
 pipeline, so results can be checked exactly rather than to a tolerance.
-Wall times on that machine (13.5 min and 27 min) were inflated by other
-jobs and are not a benchmark.
+Wall times on that machine (124 min for maleic anhydride, 13.5 min for
+formaldehyde, 27 min for the test) were inflated by other jobs and are not
+a benchmark.
 
 To repeat the check:
 

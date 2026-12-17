@@ -157,7 +157,8 @@ traceability:
   the final `tuned_on_stable_states` PASS row that
   `evidence/run3_verified/audit.md` contains. The `.md` file was produced by
   a slightly later revision of `AuditLog.write()` (from the same JSONL
-  records).
+  records). The current code prints that row and reproduces the committed
+  `audit.md` byte for byte.
 - The "unverified" ΔSCF gap of 10.64 eV quoted in the README is **not
   printed in any evidence file**. It is consistent with the logged J values,
   but cannot be re-derived from them alone; see

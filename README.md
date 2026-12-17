@@ -119,7 +119,8 @@ From the runs committed in [`evidence/`](evidence) (def2-SVP; all gaps in eV):
 0.22 eV from def2-SVP to def2-SVPD. Both are flagged by design; see
 [the case study](docs/case-study.md#2-formaldehyde-an-honest-warn).
 
-Re-running the committed code on another machine reproduces the
+Re-running the committed code on another machine reproduces the maleic
+anhydride result (including the detected instability and re-tune), the
 formaldehyde outputs and the refinement test exactly
 ([reproduction](docs/case-study.md#reproduction)).
 
@@ -216,3 +217,7 @@ default set overnight.
 - Q. Sun et al., *J. Chem. Phys.* **153**, 024109 (2020) (PySCF).
 
 Full reference list: [docs/science.md](docs/science.md#references).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -6,7 +6,7 @@ Python 3.10 or newer.
 
 Tested on 2026-12-17 with Python 3.11, PySCF 2.15.1, RDKit 2026.09.3,
 SciPy 1.17.1, NumPy 2.4.6 and Matplotlib 3.11.2. Those versions reproduce
-the committed formaldehyde evidence exactly
+the committed maleic anhydride and formaldehyde evidence exactly
 ([details](case-study.md#reproduction)).
 
 ```bash
