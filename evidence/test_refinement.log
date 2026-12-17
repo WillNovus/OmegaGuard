@@ -1,0 +1,38 @@
+    omega=0.2601  J=1.8012 eV
+    omega=0.3899  J=0.5372 eV
+    omega=0.4702  J=0.1185 eV
+    omega=0.4486  J=0.1471 eV
+    omega=0.4628  J=0.1104 eV
+    omega=0.4638  J=0.1106 eV
+    omega=0.4618  J=0.1109 eV
+
+reference omega = 0.4628 bohr^-1
+
+    omega=0.1695  J=3.0644 eV
+    omega=0.2433  J=2.0078 eV
+    omega=0.2889  J=1.4717 eV
+    omega=0.3431  J=0.9320 eV
+    omega=0.3224  J=1.1268 eV
+    omega=0.3352  J=1.0048 eV
+    omega=0.3506  J=0.8644 eV
+    omega=0.3553  J=0.8235 eV
+    omega=0.3581  J=0.7985 eV
+    omega=0.3599  J=0.7832 eV
+    omega=0.3610  J=0.7738 eV
+    [WARN] tuning/omega_at_bound value=0.361 -> widening search to (0.01, 1.2)
+    omega=0.4645  J=0.1106 eV
+    omega=0.7455  J=1.2973 eV
+    omega=0.2909  J=1.4502 eV
+    omega=0.5299  J=0.4070 eV
+    omega=0.4269  J=0.2712 eV
+    omega=0.4668  J=0.1125 eV
+    omega=0.4635  J=0.1104 eV
+    omega=0.4625  J=0.1104 eV
+
+omega_at_bound records: [('WARN', 'widening search to (0.01, 1.2)'), ('PASS', None)]
+recovered omega = 0.4635 bohr^-1
+PASS: bound detection and widening work
+
+real	1m46.566s
+user	3m24.056s
+sys	0m1.569s

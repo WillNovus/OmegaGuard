@@ -1,0 +1,19 @@
+# Run outputs (curated runs live in evidence/)
+results/
+results_*/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# PySCF scratch / checkpoint files
+*.chk
+tmp*.h5
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

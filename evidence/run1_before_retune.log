@@ -1,0 +1,21 @@
+
+== maleic_anhydride (def2-svp) ==
+    [WARN] pbe:cation/scf_convergence -> diis did not converge; escalating
+    [WARN] pbe:cation/scf_convergence -> diis_fresh_guess did not converge; escalating
+    [PASS] pbe:cation/scf_convergence -> converged with level_shift_damping
+  PBE    eigen gap   2.74 eV | dSCF gap   9.42 eV
+  B3LYP  eigen gap   4.90 eV | dSCF gap   9.89 eV
+  tuning LRC-wPBE ...
+    omega=0.2601  J=0.9679 eV
+    omega=0.3899  J=0.2862 eV
+    omega=0.4702  J=0.2629 eV
+    omega=0.4326  J=0.2216 eV
+    omega=0.4349  J=0.2218 eV
+    omega=0.4316  J=0.2216 eV
+    omega=0.4336  J=0.2217 eV
+    [WARN] ot_final:cation/stability_internal -> re-converging from stabilised orbitals
+    [WARN] ot_final/tuning_residual_J value=0.319
+  OT-RSH omega=0.433 | eigen gap 10.70 eV | dSCF gap 10.25 eV | J=0.319 eV
+  verdict: WARN  (1047 s)
+
+== benzene (def2-svp) ==

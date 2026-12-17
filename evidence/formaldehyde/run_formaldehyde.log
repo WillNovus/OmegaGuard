@@ -1,0 +1,36 @@
+
+== formaldehyde (def2-svp) ==
+  PBE    eigen gap   3.49 eV | dSCF gap  12.54 eV
+  B3LYP  eigen gap   5.95 eV | dSCF gap  12.58 eV
+  tuning LRC-wPBE ...
+    omega=0.2601  J=1.8012 eV
+    omega=0.3899  J=0.5372 eV
+    omega=0.4702  J=0.1185 eV
+    omega=0.4486  J=0.1471 eV
+    omega=0.4628  J=0.1104 eV
+    omega=0.4638  J=0.1106 eV
+    omega=0.4618  J=0.1109 eV
+    [WARN] ot_final/anion_bound value=1.488 (anion HOMO > 0: EA and omega are basis-set dependent)
+  basis check in def2-svpd ...
+    [WARN] basis_check/basis_convergence value=0.22 (def2-svp -> def2-svpd)
+  OT-RSH omega=0.463 | eigen gap 12.52 eV | dSCF gap 12.49 eV | J=0.111 eV
+  verdict: WARN  (46 s)
+
+Results written to /home/claude/otrsh/results_formaldehyde
+| Molecule | PBE eig. gap | PBE ΔSCF gap | B3LYP eig. gap | OT ω (bohr⁻¹) | OT eig. gap | OT ΔSCF gap | Verdict |
+|---|---|---|---|---|---|---|---|
+| formaldehyde | 3.49 | 12.54 | 5.95 | 0.463 | 12.52 | 12.49 | WARN |
+
+All gaps in eV. Verdict details: audit.md / audit.jsonl.
+
+Checks that did not pass cleanly, and refinement actions taken.
+
+| Molecule | Stage | Check | Status | Value | Action / detail |
+|---|---|---|---|---|---|
+| formaldehyde | ot_final | anion_bound | WARN | 1.488 | anion HOMO > 0: EA and omega are basis-set dependent |
+| formaldehyde | basis_check | basis_convergence | WARN | 0.22 | def2-svp -> def2-svpd |
+
+
+real	0m46.670s
+user	1m28.458s
+sys	0m0.939s

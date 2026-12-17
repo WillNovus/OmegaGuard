@@ -1,0 +1,7 @@
+# Core numerical stack
+pyscf>=2.3
+rdkit
+scipy
+numpy
+# Plots (optional; the script skips plotting if it is missing)
+matplotlib

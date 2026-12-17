@@ -1,0 +1,28 @@
+{"time": "2026-11-28T07:44:16", "molecule": "maleic_anhydride", "stage": "pbe:cation", "check": "scf_convergence", "status": "WARN", "action": "diis did not converge; escalating"}
+{"time": "2026-11-28T07:44:27", "molecule": "maleic_anhydride", "stage": "pbe:cation", "check": "scf_convergence", "status": "WARN", "action": "diis_fresh_guess did not converge; escalating"}
+{"time": "2026-11-28T07:44:45", "molecule": "maleic_anhydride", "stage": "pbe:cation", "check": "scf_convergence", "status": "PASS", "action": "converged with level_shift_damping"}
+{"time": "2026-11-28T07:46:06", "molecule": "maleic_anhydride", "stage": "tuning_probe:neutral", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-11-28T07:46:06", "molecule": "maleic_anhydride", "stage": "tuning_probe:neutral", "check": "stability_external", "status": "PASS"}
+{"time": "2026-11-28T07:46:54", "molecule": "maleic_anhydride", "stage": "tuning_probe:cation", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-11-28T07:46:54", "molecule": "maleic_anhydride", "stage": "tuning_probe:cation", "check": "spin_contamination", "status": "PASS", "value": 0.00882, "threshold": 0.1}
+{"time": "2026-11-28T07:47:59", "molecule": "maleic_anhydride", "stage": "tuning_probe:anion", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-11-28T07:47:59", "molecule": "maleic_anhydride", "stage": "tuning_probe:anion", "check": "spin_contamination", "status": "PASS", "value": 0.00689, "threshold": 0.1}
+{"time": "2026-11-28T07:50:10", "molecule": "maleic_anhydride", "stage": "tuning", "check": "omega_at_bound", "status": "PASS", "value": 0.43264}
+{"time": "2026-11-28T07:51:06", "molecule": "maleic_anhydride", "stage": "ot_final:neutral", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-11-28T07:51:06", "molecule": "maleic_anhydride", "stage": "ot_final:neutral", "check": "stability_external", "status": "PASS"}
+{"time": "2026-11-28T07:52:00", "molecule": "maleic_anhydride", "stage": "ot_final:cation", "check": "stability_internal", "status": "WARN", "action": "re-converging; checking this state at every omega from now on"}
+{"time": "2026-11-28T07:53:20", "molecule": "maleic_anhydride", "stage": "ot_final:cation", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-11-28T07:53:20", "molecule": "maleic_anhydride", "stage": "ot_final:cation", "check": "spin_contamination", "status": "PASS", "value": 0.00943, "threshold": 0.1}
+{"time": "2026-11-28T07:54:35", "molecule": "maleic_anhydride", "stage": "ot_final:anion", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-11-28T07:54:35", "molecule": "maleic_anhydride", "stage": "ot_final:anion", "check": "spin_contamination", "status": "PASS", "value": 0.01449, "threshold": 0.1}
+{"time": "2026-11-28T07:54:35", "molecule": "maleic_anhydride", "stage": "ot_final", "check": "tuned_on_stable_states", "status": "WARN", "action": "re-tuning omega from stabilised orbitals", "detail": "unstable during tuning: cation"}
+{"time": "2026-11-28T07:57:09", "molecule": "maleic_anhydride", "stage": "tuning:cation", "check": "stability_internal", "status": "WARN", "action": "re-converging from stabilised orbitals"}
+{"time": "2026-11-28T08:07:03", "molecule": "maleic_anhydride", "stage": "ot_retuned:neutral", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-11-28T08:07:03", "molecule": "maleic_anhydride", "stage": "ot_retuned:neutral", "check": "stability_external", "status": "PASS"}
+{"time": "2026-11-28T08:08:19", "molecule": "maleic_anhydride", "stage": "ot_retuned:cation", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-11-28T08:08:19", "molecule": "maleic_anhydride", "stage": "ot_retuned:cation", "check": "spin_contamination", "status": "PASS", "value": 0.00855, "threshold": 0.1}
+{"time": "2026-11-28T08:09:39", "molecule": "maleic_anhydride", "stage": "ot_retuned:anion", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-11-28T08:09:39", "molecule": "maleic_anhydride", "stage": "ot_retuned:anion", "check": "spin_contamination", "status": "PASS", "value": 0.01264, "threshold": 0.1}
+{"time": "2026-11-28T08:09:39", "molecule": "maleic_anhydride", "stage": "ot_retuned", "check": "tuned_on_stable_states", "status": "PASS", "value": 0.38522, "detail": "omega 0.4326 -> 0.3852"}
+{"time": "2026-11-28T08:09:39", "molecule": "maleic_anhydride", "stage": "ot_final", "check": "tuning_residual_J", "status": "PASS", "value": 0.06194, "threshold": 0.25}
+{"time": "2026-11-28T08:09:39", "molecule": "maleic_anhydride", "stage": "ot_final", "check": "anion_bound", "status": "PASS", "value": -1.243, "threshold": 0.0}
