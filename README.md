@@ -119,6 +119,10 @@ From the runs committed in [`evidence/`](evidence) (def2-SVP; all gaps in eV):
 0.22 eV from def2-SVP to def2-SVPD. Both are flagged by design; see
 [the case study](docs/case-study.md#2-formaldehyde-an-honest-warn).
 
+Re-running the committed code on another machine reproduces the
+formaldehyde outputs and the refinement test exactly
+([reproduction](docs/case-study.md#reproduction)).
+
 The default five-molecule set (maleic anhydride, benzoquinone, TCNE,
 naphthalene, anthracene; def2-SVPD) has not been run yet. Experimental
 IP − EA values (NIST Chemistry WebBook, each cited) are planned as an
