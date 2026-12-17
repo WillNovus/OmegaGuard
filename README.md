@@ -163,6 +163,12 @@ screened tuned functionals. The verification loop here is the data-quality
 layer for that: only PASS results should become training labels.
 Value proposition and roadmap: [docs/value.md](docs/value.md).
 
+The same verifier can act as a gate for AI agents that run calculations.
+Workflow-level validation for such agents is becoming common, but checks on
+the electronic state itself, the kind of failure shown above, appear to be
+missing. Planned experiments:
+[research directions](docs/value.md#research-directions-agentic-experimentation).
+
 ## Documentation
 
 | Document | Contents |
@@ -170,7 +176,7 @@ Value proposition and roadmap: [docs/value.md](docs/value.md).
 | [docs/science.md](docs/science.md) | The gap problem, range-separated hybrids, the tuning condition, what the demo does and does not show |
 | [docs/verification.md](docs/verification.md) | Every check, stage and threshold; verdict logic; audit-log schema and queries |
 | [docs/case-study.md](docs/case-study.md) | The evidence: maleic anhydride before/after, formaldehyde, the refinement test, provenance |
-| [docs/value.md](docs/value.md) | What OmegaGuard adds, who it is for, the cost of verification, roadmap |
+| [docs/value.md](docs/value.md) | What OmegaGuard adds, who it is for, the cost of verification, roadmap, research directions for agentic experimentation |
 | [docs/usage.md](docs/usage.md) | Install, CLI, molecules, outputs, runtimes, library use, troubleshooting |
 | [docs/known-issues.md](docs/known-issues.md) | Code-review findings and evidence provenance notes |
 

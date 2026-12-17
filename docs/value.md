@@ -138,6 +138,113 @@ check, ran in 46 s.
 - [ ] Extend to molecular crystals with screened tuned functionals
       (WOT-SRSH).
 
+**Agentic experimentation** (see [research directions](#research-directions-agentic-experimentation))
+
+- [ ] Measure the base rate of silent electronic-state failures across a
+      few hundred molecules.
+- [ ] Build a silent-failure benchmark for computational-chemistry agents.
+- [ ] Let an agent work the WARN/FAIL queue behind a verifier it cannot
+      change.
+
+## Research directions: agentic experimentation
+
+*This survey reflects the field as of December 2026 and is based on
+preprint abstracts. Read the full papers before relying on the
+comparison.*
+
+### Where the field is
+
+LLM agents now set up, run and debug DFT and quantum-chemistry workflows:
+El Agente Q, DREAMS, AutoDFT and QUASAR, among others. Reliability work
+around them has settled on one pattern: keep the language model out of the
+final judgment, and let deterministic code decide pass or fail. LatticeMind
+validates DFT projects before they run. Other work evaluates convergence in
+code before the agent is consulted, or keeps agents out of the production
+loop entirely. Benchmarks such as DFT-Agent Bench, CompMat-Bench and
+Crucible score agents on task success, agreement with reference values,
+and execution provenance.
+
+The principle behind OmegaGuard, that no language model decides whether a
+number is right, is now widely shared.
+
+### The gap
+
+Those validators check the **workflow**: inputs, file dependencies,
+parameter convergence, and whether the run happened as specified. The maleic
+anhydride failure in this repository would most likely pass every such
+check: the job ran, the SCF converged, and the tuning residual was under
+threshold. The error was in the **electronic state**. The converged cation
+was a saddle point, not a minimum. Crucible reports the same symptom from
+the outside: agents submit chemically invalid results even when their tools
+run successfully.
+
+A December 2026 search found no benchmark that targets electronic-state
+failures (unstable SCF solutions, wrong spin states, spin contamination,
+unbound anions, basis-set artifacts), and no measurement of how often they
+occur in automated pipelines. The closest work, on multireference
+calculations, scores whether an agent reproduces published values, not
+whether it notices a wrong state. OmegaGuard's six checks amount to a
+catalogue of exactly these failures.
+
+### Planned experiments
+
+**1. Base rate (no agent needed).** Run OmegaGuard on a few hundred small
+organic molecules. Record how often it had to re-stabilize a state or
+re-tune ω, and how far ω and the gap moved when it did.
+
+- If a few percent of automatically tuned ω values are silently off by more
+  than 0.01 bohr⁻¹ (twice the ML-ωPBE mean error), that matters for
+  ML datasets of tuned ω and justifies experiments 2 and 3.
+- If the rate is well under 1 %, the ML-label argument gets weaker. It is
+  better to know that early.
+- Cost: days of compute on a workstation at def2-SVP, judging by 26 minutes
+  for maleic anhydride.
+
+**2. A silent-failure benchmark for agents.** Take the cases from
+experiment 1, plus deliberately planted ones (unbound anion, ω at a bound,
+unstable state). Ask agents to compute the tuned ω and gap, under three
+conditions:
+
+| Condition | What the agent has | Expected (untested) |
+|---|---|---|
+| Agent alone | PySCF, no checks | Reports the saddle-point ω |
+| Checks as optional tools | OmegaGuard's checks, called at the agent's discretion | Sometimes skips them |
+| Checks as a gate | Results leave only through OmegaGuard's verdict | Catches the failure |
+
+Metrics: error against the verified value (Δω, Δgap); detection rate (did
+the agent flag the problem?); false-alarm rate; compute per task.
+
+**3. An agent on the WARN/FAIL queue.** Fixed rules handle known failure
+modes. What they cannot fix needs judgment. An unbound anion calls for a
+larger basis or tuning on the ionization potential only. A
+restricted-to-unrestricted instability may mean diradical character. This
+is where an agent adds something rules do not. Metrics: the fraction of
+WARN/FAIL cases resolved to a verified PASS, the compute per resolution,
+and the number of attempts to change checks or thresholds, which should be
+blocked and logged.
+
+The verifier must be read-only to the agent. Otherwise "resolved" will
+start to mean "threshold loosened".
+
+### What OmegaGuard needs before agents use it
+
+- Fix [known issues](known-issues.md) 2–5. Gaps in a gate matter more with
+  an agent, because an agent will exploit whatever the gate lets through.
+- One call that returns the verdict and the audit records as structured
+  output, as a function or an MCP tool. Thresholds are set by whoever runs
+  the verifier, not by the caller.
+- Log energies from before an unstable state is re-stabilized, so numbers
+  like the unverified 10.64 eV gap become traceable.
+- Isolate the module-level caches per run ([known issue 8](known-issues.md#8-module-level-caches-persist-across-calls)).
+
+### What would make this a contribution
+
+Large groups are building agent scaffolds quickly. The defensible
+contribution here is the catalogue of electronic-state failures, a verified
+dataset with measured failure rates, and the benchmark, not another agent.
+The evidence so far is a single molecule. Experiment 1 is what turns it
+into a claim.
+
 ## References
 
 - L. Kronik, T. Stein, S. Refaely-Abramson, R. Baer, *J. Chem. Theory
@@ -146,3 +253,27 @@ check, ran in 46 s.
   machine learning for range-separation parameters," *J. Phys. Chem. Lett.*
   **12**, 9516 (2021). Preprint: [ChemRxiv](https://chemrxiv.org/engage/chemrxiv/article-details/613cb49265db1e46b6b3a345).
 - D. Wing et al., *PNAS* **118**, e2104556118 (2021).
+
+Agentic computational chemistry (preprints, cited from their abstracts):
+
+- El Agente Q, [arXiv:2505.02484](https://arxiv.org/abs/2505.02484).
+- DREAMS: Density Functional Theory Based Research Engine for Agentic
+  Materials Simulation, [arXiv:2507.14267](https://arxiv.org/abs/2507.14267).
+- QUASAR: A Universal Autonomous System for Atomistic Simulation and a
+  Benchmark of Its Capabilities, [arXiv:2602.00185](https://arxiv.org/abs/2602.00185).
+- AutoDFT: A Closed-Loop Multi-Agent Framework for Autonomous DFT
+  Calculations, [arXiv:2605.26179](https://arxiv.org/abs/2605.26179).
+- Evaluating a 4B open-weights local LLM for agentic DFT workflows: a
+  literature reproducibility audit, [arXiv:2608.29665](https://arxiv.org/abs/2608.29665).
+- Can Autonomous LLM Agents Execute Multireference Quantum Chemistry
+  Calculations?, [arXiv:2609.13357](https://arxiv.org/abs/2609.13357).
+- CompMat-Bench: Benchmarking AI Agents for Computational Materials
+  Science, [arXiv:2610.00636](https://arxiv.org/abs/2610.00636).
+- LatticeMind: A Validation-Gated Agentic Framework for Density Functional
+  Theory Workflows, [arXiv:2610.26869](https://arxiv.org/abs/2610.26869).
+- DFT-Agent Bench: Scaffold Effects and Execution Provenance in Autonomous
+  DFT, [arXiv:2611.10629](https://arxiv.org/abs/2611.10629).
+- Crucible: Evaluating LLM Agents in Executable Chemistry Research
+  Environments, [arXiv:2611.34254](https://arxiv.org/abs/2611.34254).
+- Keeping the Agent Out of the Hot Loop: Self-Healing DFT Workflows Across
+  HPC Centers, [arXiv:2611.34958](https://arxiv.org/abs/2611.34958).
