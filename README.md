@@ -1,5 +1,7 @@
 # OmegaGuard
 
+[![tests](https://github.com/WillNovus/OmegaGuard/actions/workflows/tests.yml/badge.svg)](https://github.com/WillNovus/OmegaGuard/actions/workflows/tests.yml)
+
 **Optimally tuned range-separated hybrid DFT, with a verification loop that
 refuses to trust a number until it has passed physics checks.**
 
@@ -61,6 +63,9 @@ python ot_rsh_gaps.py --molecules formaldehyde --basis def2-svp --basis-check de
 
 # ~2 minutes: provoke the ω-at-bound refinement and assert it recovers
 python test_refinement.py
+
+# unit tests (scripted SCF failures, analytic tuning curves) + a PySCF smoke test
+pip install pytest && pytest
 ```
 
 Results go to `results/`: `gaps.csv` (numbers, verdict and flags per
@@ -95,11 +100,11 @@ not a tautology. Background: [docs/science.md](docs/science.md).
 | # | Check | What can go wrong | Automatic refinement |
 |---|---|---|---|
 | 1 | SCF convergence | Ions often stall under plain DIIS | Escalate: DIIS → fresh guess → level shift + damping → second-order solver; FAIL if none converge |
-| 2 | Wavefunction stability | SCF lands on a saddle point, not a minimum | Re-converge from the stabilized orbitals (up to 2×); check that state at every later ω; if it happened at the tuned ω, **re-tune ω** from the stable states |
+| 2 | Wavefunction stability | SCF lands on a saddle point, not a minimum | Re-converge from the stabilized orbitals (up to 2×, escalating the solver if that stalls); check that state at every later ω; if it happened at the tuned ω, **re-tune ω** from the stable states |
 | 3 | Spin contamination | Open-shell ions with ⟨S²⟩ far from 0.75 | Flag (WARN) above a deviation of 0.10 |
 | 4 | Anion boundness | Positive anion HOMO: the EA, and so ω, is a basis-set artifact | Flag (WARN) |
-| 5 | Tuning quality | J(ω) still large at the optimum, or ω stuck at a search bound | Widen the search window once; WARN above 0.25 eV, FAIL above 0.5 eV |
-| 6 | Basis convergence (optional) | Gap still changing with basis size | Recompute at the tuned ω in a larger basis; WARN above 0.10 eV |
+| 5 | Tuning quality | J(ω) still large at the optimum, or ω stuck at a search bound | Widen the search window once, after every search; WARN above 0.25 eV, FAIL above 0.5 eV |
+| 6 | Basis convergence (optional) | Gap still changing with basis size | Recompute at the tuned ω in a larger basis, with checks 1–4 again; WARN above 0.10 eV |
 
 A warning that triggered a corrective action is judged by the check that
 follows it, not counted on its own. Every check and action goes to
@@ -116,12 +121,17 @@ From the runs committed in [`evidence/`](evidence) (def2-SVP; all gaps in eV):
 | formaldehyde | 3.49 | 12.54 | 5.95 | 0.463 | 12.52 | 12.49 | 0.111 | WARN¹ |
 
 ¹ Unbound anion (anion HOMO +1.49 eV, EA −1.58 eV), and the gap moves
-0.22 eV from def2-SVP to def2-SVPD. Both are flagged by design; see
+0.22 eV from def2-SVP to def2-SVPD. Both are flagged by design. The current
+code also checks the anion in def2-SVPD, where it is still unbound (HOMO
++0.58 eV), which adds a third flag; see
 [the case study](docs/case-study.md#2-formaldehyde-an-honest-warn).
 
-Re-running the committed code on another machine reproduces the maleic
+Re-running the original code on another machine reproduces the maleic
 anhydride result (including the detected instability and re-tune), the
-formaldehyde outputs and the refinement test exactly
+formaldehyde outputs and the refinement test exactly. The runs were then
+repeated after the [known-issues fixes](docs/known-issues.md): every number
+above is unchanged, and the fixed code now records the optimum a re-tune
+discards, so the unverified 10.64 eV ΔSCF gap is logged rather than inferred
 ([reproduction](docs/case-study.md#reproduction)).
 
 The default five-molecule set (maleic anhydride, benzoquinone, TCNE,
@@ -149,9 +159,8 @@ the acene series will test it.
   far from the basis-set limit, so absolute IP/EA values are approximate.
 - Gas-phase molecules only. Solids need the screened variant (WOT-SRSH).
 - Gaps here are fundamental gaps, not optical gaps (no exciton binding).
-- Implementation issues found in review are listed in
-  [docs/known-issues.md](docs/known-issues.md). Most important: the tuning
-  plot currently mixes both tuning passes when a re-tune happens.
+- Issues found in code review, and how each was fixed, are listed in
+  [docs/known-issues.md](docs/known-issues.md).
 
 ## Next step: ML
 
@@ -179,7 +188,7 @@ missing. Planned experiments:
 | [docs/case-study.md](docs/case-study.md) | The evidence: maleic anhydride before/after, formaldehyde, the refinement test, provenance |
 | [docs/value.md](docs/value.md) | What OmegaGuard adds, who it is for, the cost of verification, roadmap, research directions for agentic experimentation |
 | [docs/usage.md](docs/usage.md) | Install, CLI, molecules, outputs, runtimes, library use, troubleshooting |
-| [docs/known-issues.md](docs/known-issues.md) | Code-review findings and evidence provenance notes |
+| [docs/known-issues.md](docs/known-issues.md) | Code-review findings, their fixes, and evidence provenance notes |
 
 ## Repository layout
 
@@ -187,13 +196,15 @@ missing. Planned experiments:
 OmegaGuard/
 ├── ot_rsh_gaps.py        # the whole method: geometry, SCF ladder, checks, tuning, reports
 ├── test_refinement.py    # integration test: ω-at-bound detection and recovery
+├── tests/                # pytest unit tests (run in CI by .github/workflows/tests.yml)
 ├── requirements.txt
 ├── docs/                 # documentation (see table above)
 └── evidence/             # committed runs: logs, audits, tables, plots
     ├── run1_before_retune.log, run1_audit.jsonl   # earlier loop: detects, cannot fix
     ├── run3_verified.log, run3_verified/          # current loop: detects and fixes
     ├── formaldehyde/                              # unbound anion + basis check
-    └── test_refinement.log
+    ├── test_refinement.log
+    └── after_fixes/                               # the same runs with the fixed code
 ```
 
 ## Run times

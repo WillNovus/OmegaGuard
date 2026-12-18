@@ -6,7 +6,8 @@ Python 3.10 or newer.
 
 Tested on 2026-12-17 with Python 3.11, PySCF 2.15.1, RDKit 2026.09.3,
 SciPy 1.17.1, NumPy 2.4.6 and Matplotlib 3.11.2. Those versions reproduce
-the committed maleic anhydride and formaldehyde evidence exactly
+the committed evidence exactly: the original runs with the code as first
+committed, and `evidence/after_fixes/` with the current code
 ([details](case-study.md#reproduction)).
 
 ```bash
@@ -70,6 +71,20 @@ python test_refinement.py
 
 PySCF uses OpenMP. Set `OMP_NUM_THREADS` to control how many cores it uses.
 
+## Tests
+
+```bash
+pip install pytest
+pytest                     # unit tests, plus one real PySCF calculation on water
+python test_refinement.py  # integration test: a full tuning, ~2 min
+```
+
+The unit tests drive the solver ladder, stability loop and tuning logic
+with scripted fake SCF objects and analytic J(ω) curves. Convergence
+failures, instabilities and bad search windows are provoked on demand, so
+those tests run in milliseconds. GitHub Actions runs `pytest` on every push
+and pull request, on Python 3.10 and 3.12.
+
 ## Outputs
 
 Everything goes to `--out` (default `results/`, which git ignores):
@@ -81,7 +96,7 @@ Everything goes to `--out` (default `results/`, which git ignores):
 | `audit.jsonl` | Every check and action, one JSON object per line ([schema](verification.md#5-the-audit-log)) |
 | `audit.md` | Table of every check that did not pass cleanly, and every action |
 | `gaps.png` | Bar chart: PBE, B3LYP and OT-RSH eigenvalue gaps vs OT-RSH ΔSCF gap |
-| `tuning.png` | J(ω) tuning curves (see [known issue 1](known-issues.md#1-tuning-plot-mixes-the-two-tuning-passes)) |
+| `tuning.png` | J(ω) tuning curves: the final pass as a solid line; a pass discarded by a re-tune as a faded dashed line |
 
 ### `gaps.csv` columns
 
@@ -96,7 +111,10 @@ All energies in eV, ω in bohr⁻¹.
 | `ot_eigen_gap_eV`, `ot_dscf_gap_eV` | OT-RSH eigenvalue gap and ΔSCF gap at the tuned ω |
 | `ot_ip_eV`, `ot_ea_eV` | Vertical IP and EA at the tuned ω |
 | `ot_J_eV` | Tuning residual J at the tuned ω |
+| `retuned` | `True` if ω was re-tuned because the first optimum rested on an unstable state |
+| `pre_retune_omega_bohr-1`, `pre_retune_eigen_gap_eV`, `pre_retune_dscf_gap_eV`, `pre_retune_J_eV` | Only after a re-tune: the discarded optimum, as an unverified run would have reported it |
 | `ot_eigen_gap_<basis>_eV` | Only with `--basis-check`: the eigenvalue gap in the larger basis |
+| `baselines_checked` | Whether the PBE and B3LYP states were stability-checked (`--check-baselines`) |
 | `verdict`, `n_warn`, `n_fail`, `flags` | Verification outcome ([verdict logic](verification.md#3-verdict-logic)) |
 | `error` | Only if the SCF ladder failed completely |
 
@@ -122,7 +140,7 @@ import ot_rsh_gaps as m
 atoms = m.geometry_from_smiles("O=C1C=CC(=O)C=C1")  # any SMILES
 log, thr = m.AuditLog(), m.Thresholds()
 
-omega, states, trace = m.tune_omega(atoms, "def2-svpd", log, "benzoquinone", thr)
+omega, states, tuning = m.tune_omega(atoms, "def2-svpd", log, "benzoquinone", thr)
 
 print(f"omega = {omega:.4f} bohr^-1")
 print(f"eigenvalue gap = {states.eigen_gap * m.HARTREE_TO_EV:.2f} eV")
@@ -135,12 +153,15 @@ Things to know:
 - `tune_omega` runs checks 1, 2, 3 and 5a. Checks 4, 5b and 6 run in
   `study()`, so `j_warn_ev`, `j_fail_ev` and `basis_gap_ev` only take effect
   there. Call `study()` to get every check.
-- SCF densities and "sticky" stability flags live in module-level caches
-  (`_DM_CACHE`, `_STICKY_STABILITY`). They persist between calls in one
-  process, so results can depend on call order. `test_refinement.py` relies
-  on this to speed up its second tuning.
-- Custom `s2_deviation` and `stability_retries` values are currently ignored
-  ([known issue 3](known-issues.md#3-custom-thresholds-do-not-reach-the-scf-checks)).
+- The third return value is a `Tuning` record. It holds every J(ω)
+  evaluation tagged with its pass, `tuning.curve()` returns the final pass
+  sorted by ω, and `tuning.pre_retune` holds the discarded optimum if a
+  re-tune happened.
+- SCF densities and "sticky" stability flags live in module-level caches.
+  `study()` clears them for each molecule. When calling `tune_omega()`
+  directly, call `m.reset_caches()` between independent runs if you need the
+  same isolation. `test_refinement.py` keeps them on purpose, to speed up its
+  second tuning.
 
 ## Adding a molecule
 

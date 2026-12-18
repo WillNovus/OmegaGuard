@@ -1,0 +1,2 @@
+molecule,basis,pbe_eigen_gap_eV,pbe_dscf_gap_eV,b3lyp_eigen_gap_eV,b3lyp_dscf_gap_eV,omega_opt_bohr-1,ot_eigen_gap_eV,ot_dscf_gap_eV,ot_ip_eV,ot_ea_eV,ot_J_eV,retuned,pre_retune_omega_bohr-1,pre_retune_eigen_gap_eV,pre_retune_dscf_gap_eV,pre_retune_J_eV,baselines_checked,verdict,n_warn,n_fail,flags
+maleic_anhydride,def2-svp,2.737,9.42,4.9,9.892,0.3852,10.275,10.237,11.424,1.187,0.0619,True,0.4326,10.697,10.636,0.2216,False,PASS,0,0,

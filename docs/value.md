@@ -109,22 +109,21 @@ check, ran in 46 s.
 
 **Near term: finish the demonstration**
 
-- [ ] Fix the implementation issues in [known-issues.md](known-issues.md),
-      starting with the tuning plot and the unchecked re-convergence.
+- [x] Fix the implementation issues in [known-issues.md](known-issues.md).
 - [ ] Run the default set (maleic anhydride, benzoquinone, TCNE,
       naphthalene, anthracene) in def2-SVPD and fill in the README results.
 - [ ] Test the expected trend: tuned ω should fall from naphthalene to
       anthracene to tetracene as conjugation grows.
 - [ ] Add an experimental column (vertical IP and EA, NIST Chemistry
       WebBook, each value cited).
-- [ ] Fast unit tests (verdict logic, audit log, J² arithmetic) that run in
-      CI without PySCF; keep `test_refinement.py` as an integration test.
+- [x] Unit tests (verdict logic, audit log, gap arithmetic, solver ladder,
+      tuning logic) in CI; `test_refinement.py` stays as the integration test.
 
 **Mid term: make the numbers stronger**
 
 - [ ] DFT-optimized neutral geometries before tuning.
-- [ ] Basis check with stability analysis, and optional re-tuning in the
-      larger basis.
+- [x] Basis check with stability, spin and anion-boundness checks.
+- [ ] Optional re-tuning in the larger basis.
 - [ ] A piecewise-linearity diagnostic: compare ε<sub>LUMO</sub>(*N*) with
       −*A*, which costs nothing extra.
 - [ ] Run molecules in parallel; checkpoint and resume long runs.
@@ -228,14 +227,20 @@ start to mean "threshold loosened".
 
 ### What OmegaGuard needs before agents use it
 
-- Fix [known issues](known-issues.md) 2–5. Gaps in a gate matter more with
-  an agent, because an agent will exploit whatever the gate lets through.
+Done:
+
+- The [known issues](known-issues.md) that left holes in the gate are
+  fixed. Holes matter more with an agent, because an agent will exploit
+  whatever the gate lets through.
+- The optimum a re-tune discards is logged (`pre_retune_*` columns in
+  `gaps.csv`), so the size of each prevented error is on record.
+- Caches are cleared for each molecule, so one run cannot influence the next.
+
+Still open:
+
 - One call that returns the verdict and the audit records as structured
   output, as a function or an MCP tool. Thresholds are set by whoever runs
   the verifier, not by the caller.
-- Log energies from before an unstable state is re-stabilized, so numbers
-  like the unverified 10.64 eV gap become traceable.
-- Isolate the module-level caches per run ([known issue 8](known-issues.md#8-module-level-caches-persist-across-calls)).
 
 ### What would make this a contribution
 

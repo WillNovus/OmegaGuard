@@ -1,152 +1,140 @@
 # Known issues
 
-Findings from a code review of `ot_rsh_gaps.py` (December 2026), most
-important first. None of them changes the verified headline result (maleic
-anhydride, ω = 0.385 bohr⁻¹, PASS), but several weaken the guarantee the
-verification loop makes, which is that no number goes unchecked.
+Findings from a code review of `ot_rsh_gaps.py` (December 2026), and how
+each was fixed. Each finding weakened the loop's promise that no number goes
+unchecked, so each fix is guarded by a test that fails if the bug comes back
+(checked by putting the bugs back in and running the tests).
 
-| # | Issue | Effect | Severity |
+| # | Issue | Status | Guarded by (in `tests/`) |
 |---|---|---|---|
-| 1 | Tuning plot mixes the two tuning passes | Misleading figure in the evidence | High: visible |
-| 2 | Re-convergence after an instability is not checked for convergence | A non-converged state could pass silently | High: correctness |
-| 3 | Custom thresholds do not reach the SCF checks | `s2_deviation` and `stability_retries` cannot be changed | Medium: latent |
-| 4 | ω-at-bound is not re-checked after a re-tune | An edge optimum after a re-tune goes unflagged | Medium |
-| 5 | Basis check has no stability or boundness checks | The larger-basis gap is less verified than the main one | Medium |
-| 6 | Post-tuning checks are always labelled `ot_final` | The audit log misattributes results from `ot_retuned` | Low: cosmetic |
-| 7 | Baselines are unverified by default, but shown next to verified numbers | A reader may assume PBE/B3LYP passed the same checks | Low: documentation |
-| 8 | Module-level caches persist across calls | Library results can depend on call order | Low: design |
-| 9 | Dead `else` branch in the stability loop | None | Trivial |
-| 10 | No fast unit tests or CI | Regressions in verdict logic go unnoticed | Process |
+| 1 | Tuning plot mixed the two tuning passes | Fixed | `test_unstable_state_at_the_optimum_triggers_a_retune` |
+| 2 | Re-convergence after an instability was not checked for convergence | Fixed | `test_stalled_reconvergence_escalates_instead_of_passing`, `test_reconvergence_that_never_converges_fails` |
+| 3 | Custom thresholds did not reach the SCF checks | Fixed | `test_three_states_passes_thresholds_to_every_state`, `test_thresholds_reach_every_scf_call`, `test_custom_*_are_respected` |
+| 4 | ω-at-bound was not re-checked after a re-tune | Fixed | `test_retune_also_checks_the_search_bounds` |
+| 5 | Basis check had no stability or boundness checks | Fixed | Regression run (formaldehyde, see [case-study.md](case-study.md#after-the-fixes)) |
+| 6 | Post-tuning checks were always labelled `ot_final` | Fixed | `test_unstable_state_at_the_optimum_triggers_a_retune` |
+| 7 | Unverified baselines shown next to verified numbers | Fixed | `test_gaps_md_says_when_baselines_were_not_stability_checked` |
+| 8 | Module-level caches persisted across calls | Fixed | `test_reset_caches_forgets_sticky_states` |
+| 9 | Dead `else` branch in the stability loop | Removed | – |
+| 10 | No fast unit tests or CI | Fixed | 29 tests; GitHub Actions on every push and pull request |
 
 ---
 
-### 1. Tuning plot mixes the two tuning passes
+### 1. Tuning plot mixed the two tuning passes
 
-[`ot_rsh_gaps.py:340`](../ot_rsh_gaps.py#L340), [`:383`](../ot_rsh_gaps.py#L383),
-[`:393`](../ot_rsh_gaps.py#L393)
+**Was:** when the loop re-tuned, the second search appended its points to
+the first search's list, and `tuning.png` drew one line through both. The
+two passes are different J(ω) curves (one computed on a saddle-point cation,
+one on the stable cation), which produced the vertical jumps in
+`evidence/run3_verified/tuning.png` at ω = 0.390 and 0.470. Compare
+`evidence/after_fixes/maleic_anhydride/tuning.png`.
 
-`trace` is created once per `tune_omega` call. When the loop re-tunes,
-`search()` appends the second pass to the same list, and the function
-returns `sorted(trace)`. `tuning.png` then draws one line through points
-from two different J(ω) curves: one computed against the saddle-point
-cation, one against the stable cation.
+**Fix:** `tune_omega()` returns a `Tuning` record whose points are tagged
+with their pass. The plot draws the final pass as a solid line, and a
+discarded pass as a separate, faded dashed line.
 
-You can see this in `evidence/run3_verified/tuning.png`: vertical jumps at
-ω = 0.390 (J = 0.29 and 0.07 eV) and ω = 0.470 (J = 0.26 and 0.54 eV).
+### 2. Re-convergence after an instability was not checked for convergence
 
-**Fix:** record a pass index with each point, or reset `trace` before the
-re-tune. Plot the final pass, and optionally the discarded pass as a dashed
-line.
+**Was:** after a stability failure, the SCF was re-run from the stabilized
+orbitals and the result was accepted without checking `mf.converged`. An
+unconverged state could then pass stability analysis.
 
-### 2. Re-convergence after an instability is not checked for convergence
+**Fix:** `_reconverge()` checks convergence. If the re-run stalls, it
+escalates (level shift + damping, then the second-order solver, both from
+the stabilized density), logging each step under `scf_convergence`. If
+nothing converges: FAIL. The first re-run attempt is unchanged, so results
+that were already right are identical.
 
-[`ot_rsh_gaps.py:270`](../ot_rsh_gaps.py#L270)
+### 3. Custom thresholds did not reach the SCF checks
 
-After a stability failure, the SCF is re-run from the stabilized orbitals
-(`mf.kernel(dm0=dm)`), and the result is accepted without checking
-`mf.converged`. The rerun uses whichever solver rung succeeded first, often
-plain DIIS, which is exactly what struggles on these states. If it does not
-converge, stability analysis then runs on an unconverged solution and may
-even pass.
+**Was:** `three_states()` never passed its `Thresholds` to `solve()`, so
+`s2_deviation` and `stability_retries` were always the defaults.
 
-**Fix:** check `mf.converged` after the rerun; on failure, escalate through
-the remaining ladder rungs or log `scf_convergence` FAIL.
+**Fix:** the instance is passed through `study()`, `tune_omega()`,
+`three_states()` and `solve()`. The default argument is now `None` instead of
+a shared dataclass instance.
 
-### 3. Custom thresholds do not reach the SCF checks
+### 4. ω-at-bound was not re-checked after a re-tune
 
-[`ot_rsh_gaps.py:204`](../ot_rsh_gaps.py#L204), [`:330`](../ot_rsh_gaps.py#L330)
+**Was:** check 5a ran after the first search only.
 
-`solve()` takes `thr: Thresholds = Thresholds()`, but `three_states()` never
-passes one. The spin-contamination threshold and the number of stability
-retries are therefore always the defaults, whatever `Thresholds` instance
-the caller made. The CLI uses defaults, so current results are unaffected.
+**Fix:** every search goes through the same bound check, logged under
+`tuning` or `retuning`. An optimum at the edge of the widest window is a
+FAIL.
 
-**Fix:** add `thr` to `three_states()` and pass it through every call site.
-This also avoids a dataclass instance as a default argument.
+### 5. Basis check had no stability or boundness checks
 
-### 4. ω-at-bound is not re-checked after a re-tune
+**Was:** larger-basis states got the convergence ladder only.
 
-[`ot_rsh_gaps.py:383`](../ot_rsh_gaps.py#L383)
+**Fix:** they get stability and spin checks like the main basis, and the
+anion is checked for boundness again under `basis_check`. Diffuse functions
+are exactly where an anion's character can change.
 
-The edge check (5a) runs after the first search only. The re-tune calls
-`search(*bounds)` again, and its result is not checked against the bounds.
+**Effect on the evidence:** formaldehyde's anion is still unbound in
+def2-SVPD (HOMO +0.58 eV, down from +1.49 eV in def2-SVP), so the re-run
+gains a third WARN, `anion_bound@basis_check`. All six new stability and spin
+records pass.
 
-**Fix:** factor the edge check and widening into a helper and call it after
-every search.
+### 6. Post-tuning checks were always labelled `ot_final`
 
-### 5. Basis check has no stability or boundness checks
+**Was:** `tuning_residual_J` and `anion_bound` were logged under `ot_final`
+even when the values came from the re-tuned states.
 
-[`ot_rsh_gaps.py:460`](../ot_rsh_gaps.py#L460)
+**Fix:** `ThreeStates` carries the stage it came from, and both checks are
+logged under it (`ot_final` or `ot_retuned`).
 
-The larger-basis states are computed with `final=False`: convergence ladder
-only, with no stability analysis, no spin check and no anion-boundness
-check. A larger diffuse basis is precisely where anion states are most
-likely to change character.
+### 7. Unverified baselines shown next to verified numbers
 
-**Fix:** use `final=True` for the basis check, and log `anion_bound` for the
-larger basis too.
+**Was:** PBE and B3LYP states are stability-checked only with
+`--check-baselines`, but nothing in the outputs said so.
 
-### 6. Post-tuning checks are always labelled `ot_final`
+**Fix:** `gaps.md` adds a note when the baselines were checked for SCF
+convergence only, and `gaps.csv` has a `baselines_checked` column.
 
-[`ot_rsh_gaps.py:437`](../ot_rsh_gaps.py#L437), [`:442`](../ot_rsh_gaps.py#L442)
+### 8. Module-level caches persisted across calls
 
-`tuning_residual_J` and `anion_bound` are logged with stage `ot_final` even
-when the values come from the re-tuned states (`ot_retuned`). In
-`evidence/run3_verified/audit.jsonl`, J = 0.062 eV is recorded under
-`ot_final`, but J at the original `ot_final` ω would have been different.
+**Was:** cached densities and sticky-stability flags survived between
+calls, so library results could depend on what ran earlier in the process.
 
-**Fix:** have `tune_omega` return the stage name of its final states and
-use it.
-
-### 7. Baselines are unverified by default, but shown next to verified numbers
-
-[`ot_rsh_gaps.py:423`](../ot_rsh_gaps.py#L423)
-
-PBE and B3LYP states get stability and spin checks only with
-`--check-baselines`, to save time. The verdict column in `gaps.md` and the
-`[PASS]` label in `gaps.png` sit next to these numbers, so a reader may
-assume they passed the same checks.
-
-**Fix:** either mark baseline columns as unverified in the outputs, or
-include a `baselines_checked` column.
-
-### 8. Module-level caches persist across calls
-
-[`ot_rsh_gaps.py:173-175`](../ot_rsh_gaps.py#L173-L175)
-
-`_DM_CACHE` (starting densities) and `_STICKY_STABILITY` (states to
-re-check) are global. That is intentional and a large speed-up within one
-molecule. But when the module is used as a library, the starting guess and
-the set of stability-checked states depend on what ran before in the same
-process. The cache key also omits the functional and ω, so PBE densities
-seed B3LYP and LRC-ωPBE. That is fine as a starting guess, but worth
-knowing.
-
-**Fix:** move both caches onto a context object passed through `study()`, or
-provide a `reset_caches()` helper.
+**Fix:** `study()` calls the new `reset_caches()` at the start of each
+molecule. Within one molecule the caches are kept: they are a large
+speed-up, and the sticky flags are part of the verification.
 
 ### 9. Dead `else` branch in the stability loop
 
-[`ot_rsh_gaps.py:273-274`](../ot_rsh_gaps.py#L273-L274)
-
-Every iteration of the retry loop ends in `break` (stable, or out of
-retries), so the `for … else` branch never runs. Harmless, but it suggests
-a code path that does not exist.
+Removed when the loop was restructured.
 
 ### 10. No fast unit tests or CI
 
-`test_refinement.py` is a valuable integration test, but it needs PySCF and
-about two minutes. `verdict()`, `AuditLog.write()` and the `ThreeStates`
-arithmetic are pure Python and could be unit-tested in milliseconds, with no
-quantum chemistry, on every push.
+**Fix:** `tests/` holds 29 pytest tests. Most drive the solver ladder,
+stability loop and tuning logic with scripted fake SCF objects and analytic
+J(ω) curves, so failures are provoked on demand and run in milliseconds.
+One test runs real PySCF on water to catch API changes between versions.
+`.github/workflows/tests.yml` runs them on Python 3.10 and 3.12.
+`test_refinement.py` remains the integration test.
 
 ---
+
+## Still open
+
+These are boundaries of the method rather than bugs; see
+[verification.md](verification.md#6-what-the-loop-does-not-check):
+
+- ω is not re-tuned in the larger basis; the basis check tests the gap at a
+  fixed ω.
+- Stability analysis proves a *local* minimum only.
+- No single-call, structured verifier interface yet (needed for agentic use;
+  see [value.md](value.md#what-omegaguard-needs-before-agents-use-it)).
 
 ## Evidence provenance notes
 
 These are not code defects, but they matter for a project whose point is
 traceability:
 
+- The original files in `evidence/` were produced **before** these fixes.
+  They stay as they are, as a historical record. `evidence/after_fixes/`
+  holds the same runs with the fixed code: every shared number is identical
+  ([comparison](case-study.md#after-the-fixes)).
 - `evidence/run1_before_retune.log` and `run1_audit.jsonl` come from an
   **earlier revision** of the loop: no stability probe, no sticky stability,
   no automatic re-tune. That is the point of keeping them: they show what the
@@ -157,9 +145,11 @@ traceability:
   the final `tuned_on_stable_states` PASS row that
   `evidence/run3_verified/audit.md` contains. The `.md` file was produced by
   a slightly later revision of `AuditLog.write()` (from the same JSONL
-  records). The current code prints that row and reproduces the committed
+  records). The pre-fix code prints that row and reproduces the committed
   `audit.md` byte for byte.
-- The "unverified" ΔSCF gap of 10.64 eV quoted in the README is **not
-  printed in any evidence file**. It is consistent with the logged J values,
-  but cannot be re-derived from them alone; see
+- The "unverified" ΔSCF gap of 10.64 eV quoted in the README was not
+  printed by the code that produced runs 1 and 3. **Resolved:** the fixed
+  code logs the optimum a re-tune discards, and
+  `evidence/after_fixes/maleic_anhydride/gaps.csv` records it
+  (`pre_retune_dscf_gap_eV` = 10.636); see
   [case-study.md](case-study.md#provenance-of-every-headline-number).
