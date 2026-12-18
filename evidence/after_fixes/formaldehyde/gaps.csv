@@ -1,0 +1,2 @@
+molecule,basis,pbe_eigen_gap_eV,pbe_dscf_gap_eV,b3lyp_eigen_gap_eV,b3lyp_dscf_gap_eV,omega_opt_bohr-1,ot_eigen_gap_eV,ot_dscf_gap_eV,ot_ip_eV,ot_ea_eV,ot_J_eV,retuned,pre_retune_omega_bohr-1,pre_retune_eigen_gap_eV,pre_retune_dscf_gap_eV,pre_retune_J_eV,ot_eigen_gap_def2-svpd_eV,baselines_checked,verdict,n_warn,n_fail,flags
+formaldehyde,def2-svp,3.491,12.536,5.95,12.578,0.4628,12.519,12.49,10.913,-1.577,0.1106,False,,,,,12.299,False,WARN,3,0,anion_bound@basis_check;anion_bound@ot_final;basis_convergence@basis_check

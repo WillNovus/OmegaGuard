@@ -1,0 +1,23 @@
+{"time": "2026-12-17T19:41:10", "molecule": "formaldehyde", "stage": "tuning_probe:neutral", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-12-17T19:41:10", "molecule": "formaldehyde", "stage": "tuning_probe:neutral", "check": "stability_external", "status": "PASS"}
+{"time": "2026-12-17T19:42:19", "molecule": "formaldehyde", "stage": "tuning_probe:cation", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-12-17T19:42:19", "molecule": "formaldehyde", "stage": "tuning_probe:cation", "check": "spin_contamination", "status": "PASS", "value": 0.00713, "threshold": 0.1}
+{"time": "2026-12-17T19:43:49", "molecule": "formaldehyde", "stage": "tuning_probe:anion", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-12-17T19:43:49", "molecule": "formaldehyde", "stage": "tuning_probe:anion", "check": "spin_contamination", "status": "PASS", "value": 0.00213, "threshold": 0.1}
+{"time": "2026-12-17T19:49:07", "molecule": "formaldehyde", "stage": "tuning", "check": "omega_at_bound", "status": "PASS", "value": 0.46277}
+{"time": "2026-12-17T19:51:01", "molecule": "formaldehyde", "stage": "ot_final:neutral", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-12-17T19:51:01", "molecule": "formaldehyde", "stage": "ot_final:neutral", "check": "stability_external", "status": "PASS"}
+{"time": "2026-12-17T19:51:45", "molecule": "formaldehyde", "stage": "ot_final:cation", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-12-17T19:51:45", "molecule": "formaldehyde", "stage": "ot_final:cation", "check": "spin_contamination", "status": "PASS", "value": 0.01091, "threshold": 0.1}
+{"time": "2026-12-17T19:52:38", "molecule": "formaldehyde", "stage": "ot_final:anion", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-12-17T19:52:38", "molecule": "formaldehyde", "stage": "ot_final:anion", "check": "spin_contamination", "status": "PASS", "value": 0.00336, "threshold": 0.1}
+{"time": "2026-12-17T19:52:38", "molecule": "formaldehyde", "stage": "ot_final", "check": "tuning_residual_J", "status": "PASS", "value": 0.11061, "threshold": 0.25}
+{"time": "2026-12-17T19:52:38", "molecule": "formaldehyde", "stage": "ot_final", "check": "anion_bound", "status": "WARN", "value": 1.48834, "threshold": 0.0, "detail": "anion HOMO > 0: EA and omega are basis-set dependent"}
+{"time": "2026-12-17T19:55:24", "molecule": "formaldehyde", "stage": "basis_check:neutral", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-12-17T19:55:24", "molecule": "formaldehyde", "stage": "basis_check:neutral", "check": "stability_external", "status": "PASS"}
+{"time": "2026-12-17T19:57:58", "molecule": "formaldehyde", "stage": "basis_check:cation", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-12-17T19:57:59", "molecule": "formaldehyde", "stage": "basis_check:cation", "check": "spin_contamination", "status": "PASS", "value": 0.01112, "threshold": 0.1}
+{"time": "2026-12-17T20:02:57", "molecule": "formaldehyde", "stage": "basis_check:anion", "check": "stability_internal", "status": "PASS"}
+{"time": "2026-12-17T20:02:57", "molecule": "formaldehyde", "stage": "basis_check:anion", "check": "spin_contamination", "status": "PASS", "value": 0.00493, "threshold": 0.1}
+{"time": "2026-12-17T20:02:57", "molecule": "formaldehyde", "stage": "basis_check", "check": "basis_convergence", "status": "WARN", "value": 0.22, "threshold": 0.1, "detail": "def2-svp -> def2-svpd"}
+{"time": "2026-12-17T20:02:57", "molecule": "formaldehyde", "stage": "basis_check", "check": "anion_bound", "status": "WARN", "value": 0.57976, "threshold": 0.0, "detail": "anion HOMO > 0: EA and omega are basis-set dependent"}

@@ -9,6 +9,7 @@ The last section maps every headline number to its source file.
 | `run3_verified.log`, `run3_verified/` | Maleic anhydride | The current loop **detects and fixes** it: PASS |
 | `formaldehyde/` | Formaldehyde | Checks 4 and 6 fire on a molecule with an unbound anion: WARN |
 | `test_refinement.log` | Formaldehyde | The ω-at-bound refinement detects and recovers a bad search window |
+| `after_fixes/` | Both | The same runs, repeated after the [known-issues fixes](known-issues.md): identical numbers, plus the discarded optimum logged and a corrected tuning plot |
 
 ---
 
@@ -55,7 +56,8 @@ and J = 0.22 eV is under the 0.25 eV acceptance threshold.
 | Check 5b (J ≤ 0.25 eV) | would PASS | WARN | PASS |
 | Verdict | none | **WARN** | **PASS** |
 
-\* Not printed in the evidence files; see [provenance](#provenance-of-every-headline-number).
+\* Not printed by the code that produced runs 1 and 3. The fixed code logs
+it directly (10.636 eV); see [provenance](#provenance-of-every-headline-number).
 
 - **Unverified.** The optimizer's answer, taken at face value. Every number
   looks reasonable, and the J check passes.
@@ -142,6 +144,14 @@ tuning itself is clean. But:
 thrown away (the IP side of the tuning is fine), and it is not passed off as
 clean either. This is the intended behavior for physically difficult cases.
 
+**With the current code.** The evidence files predate the
+[known-issues fixes](known-issues.md). Since issue 5 was fixed, the def2-SVPD
+states also get stability, spin and boundness checks. Re-run on 2026-12-17,
+all stability and spin checks in def2-SVPD pass, but the anion is still
+unbound: its HOMO drops from +1.49 to **+0.58 eV** as diffuse functions are
+added, and stays above zero. That is a third WARN, `anion_bound@basis_check`.
+The verdict is unchanged (WARN), and every number above is identical.
+
 ## 3. `test_refinement.py`: provoking a bad search window
 
 The test checks that check 5a detects an optimum stuck at a search bound
@@ -160,9 +170,9 @@ and recovers from it. From `evidence/test_refinement.log`:
 | Number | Value | Source |
 |---|---|---|
 | Unverified ω | 0.4326 | `run1_audit.jsonl` (`omega_at_bound`), and the tuning trace in `run1_before_retune.log` |
-| Unverified eigenvalue gap | 10.70 eV | `run1_before_retune.log`, final line. The neutral is unaffected by the cation's instability |
+| Unverified eigenvalue gap | 10.70 eV | `run1_before_retune.log`, final line (the neutral is unaffected by the cation's instability); `after_fixes/maleic_anhydride/gaps.csv`, `pre_retune_eigen_gap_eV` = 10.697 |
 | Unverified J | 0.2216 eV | Tuning trace at ω = 0.4326, both run logs |
-| Unverified ΔSCF gap | 10.64 eV | **Not in the evidence files** (see below) |
+| Unverified ΔSCF gap | 10.64 eV | `after_fixes/maleic_anhydride/gaps.csv`, `pre_retune_dscf_gap_eV` = 10.636; also the `tuned_on_stable_states` record in its `audit.jsonl` (see below) |
 | Run-1 J after re-stabilizing | 0.319 eV | `run1_audit.jsonl` (`tuning_residual_J`) |
 | Run-1 ΔSCF gap | 10.25 eV | `run1_before_retune.log`, final line |
 | Verified ω, gaps, IP, EA, J | 0.3852; 10.275, 10.237, 11.424, 1.187 eV; 0.0619 eV | `run3_verified/gaps.csv` |
@@ -170,26 +180,24 @@ and recovers from it. From `evidence/test_refinement.log`:
 | Refinement test | 0.4628 → 0.4635 | `test_refinement.log` |
 
 **About the 10.64 eV value.** It is the ΔSCF gap computed with the
-saddle-point cation at ω = 0.433, which no evidence file prints. It is
-consistent with the logged data: only the cation changes between the
-unverified and re-stabilized evaluations, so
-J²<sub>unverified</sub> − J²<sub>stable</sub> must equal 2*xd* + *d*², where
-*d* is the shift in the IP. With *d* = 10.64 − 10.25 = 0.39 eV, the logged J
-values (0.2216 and 0.3190 eV) give a self-consistent solution with an
-implied EA of ≈ 1.2 eV, close to the 1.19 eV found at the tuned ω. Consistent
-is not the same as recorded, though. A future version should log the
-pre-stabilization energies so the number can be traced directly.
+saddle-point cation at ω = 0.433. The code that produced runs 1 and 3 never
+printed it, so for a while the number was only *consistent* with the logged
+J values, not recorded. The fixed code logs the optimum a re-tune discards,
+and the re-run in `after_fixes/maleic_anhydride/` records it directly:
+ω = 0.4326, eigenvalue gap 10.697 eV, **ΔSCF gap 10.636 eV**, J = 0.2216 eV
+(0.319 eV once the cation is re-stabilized).
 
 **Code revisions.** Run 1 used an earlier revision of the loop (no
 stability probe, no sticky checks, no re-tune). Run 3, the formaldehyde run
-and the refinement test match the current logic. See the provenance notes in
+and the refinement test used the current loop as it was before the
+known-issues fixes; `after_fixes/` repeats them with the fixed code. See the provenance notes in
 [known-issues.md](known-issues.md#evidence-provenance-notes).
 
 ## Reproduction
 
-On 2026-12-17 the committed code was re-run on a different machine, in a
-fresh virtual environment: Linux, Python 3.11.8, PySCF 2.15.1,
-RDKit 2026.09.3, SciPy 1.17.1, NumPy 2.4.6.
+On 2026-12-17 the code as first committed (before the known-issues fixes)
+was re-run on a different machine, in a fresh virtual environment: Linux,
+Python 3.11.8, PySCF 2.15.1, RDKit 2026.09.3, SciPy 1.17.1, NumPy 2.4.6.
 
 | Run | Compared against `evidence/` | Result |
 |---|---|---|
@@ -206,12 +214,32 @@ Wall times on that machine (124 min for maleic anhydride, 13.5 min for
 formaldehyde, 27 min for the test) were inflated by other jobs and are not
 a benchmark.
 
-To repeat the check:
+### After the fixes
+
+The same runs were then repeated with the fixed code, on the same machine
+and environment. The outputs are in `evidence/after_fixes/`.
+
+| Run | Compared against the original evidence | Result |
+|---|---|---|
+| Maleic anhydride | `gaps.csv` | Every original column identical. New columns record the discarded optimum: ω 0.4326, eigenvalue gap 10.697 eV, ΔSCF gap 10.636 eV, J 0.2216 eV |
+| | `audit.jsonl`, timestamps removed | The same records with three intended changes: the re-tune record names the discarded optimum; a new `omega_at_bound` PASS checks the re-tune (issue 4); J and anion boundness are logged under `ot_retuned`, not `ot_final` (issue 6) |
+| | Console tuning trace | Identical: all 14 points, both passes |
+| | `tuning.png` | Two separate curves, the discarded pass dashed, instead of one line with vertical jumps (issue 1) |
+| Formaldehyde | `gaps.csv` | Every original column identical. One more WARN, `anion_bound@basis_check` (issue 5) |
+| | `audit.jsonl`, timestamps removed | The same records plus seven for the def2-SVPD states: six stability and spin PASS, one anion WARN (HOMO +0.58 eV) |
+| `test_refinement.py` | Log, timing lines removed | Identical; PASS |
+| Both molecules | `gaps.md` | One added line: the baselines were checked for SCF convergence only (issue 7) |
+
+The verdicts are unchanged: maleic anhydride PASS, formaldehyde WARN. Wall
+times (185 min, 27 min and 51 min) were inflated even more by other jobs.
+
+To repeat the check with the current code (compare against `after_fixes/`;
+the original `formaldehyde/` files lack the new columns and records):
 
 ```bash
 python ot_rsh_gaps.py --molecules formaldehyde --basis def2-svp \
     --basis-check def2-svpd --out repro
-diff evidence/formaldehyde/gaps.csv repro/gaps.csv
-diff <(jq -c 'del(.time)' evidence/formaldehyde/audit.jsonl) \
+diff evidence/after_fixes/formaldehyde/gaps.csv repro/gaps.csv
+diff <(jq -c 'del(.time)' evidence/after_fixes/formaldehyde/audit.jsonl) \
      <(jq -c 'del(.time)' repro/audit.jsonl)
 ```

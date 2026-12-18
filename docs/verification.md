@@ -30,12 +30,12 @@ flowchart TD
     G --> H
     F -- no --> H["Checkpoint at tuned ω<br/>stability + spin on all 3 states"]
     H --> I{"Any state had to be<br/>re-stabilized?"}
-    I -- yes --> J["Mark that state 'sticky'<br/>re-tune ω on stable states"]
+    I -- yes --> J["Mark that state 'sticky'<br/>re-tune ω on stable states<br/>(bound check again)"]
     J --> K["Checkpoint at re-tuned ω"]
     K --> L
     I -- no --> L["Tuning residual J<br/>anion boundness"]
     L --> M{"--basis-check?"}
-    M -- yes --> N["Recompute at tuned ω<br/>in larger basis"]
+    M -- yes --> N["Recompute at tuned ω in larger basis<br/>stability, spin, boundness again"]
     N --> O
     M -- no --> O["Verdict + gaps.csv + audit.jsonl"]
 ```
@@ -47,10 +47,11 @@ Every SCF calculation in that diagram goes through the convergence ladder
 |---|---|---|
 | `pbe`, `b3lyp` | Baseline functionals, three charge states | 1; plus 2 and 3 only with `--check-baselines` |
 | `tuning_probe` | First ω of the search | 1, 2, 3 on all three states |
-| `tuning` | Every later ω of the search | 1; plus 2 on states marked sticky |
-| `ot_final` | Three states at the tuned ω | 1, 2, 3, then 4 and 5 |
-| `ot_retuned` | Three states after a re-tune | 1, 2, 3 |
-| `basis_check` | Three states in the larger basis | 1, then 6 |
+| `tuning` | Every later ω of a search, including a re-tune | 1; plus 2 on states marked sticky; 5a after the first search |
+| `ot_final` | Three states at the tuned ω | 1, 2, 3; then 4 and 5b unless a re-tune follows |
+| `retuning` | End of a re-tune search | 5a |
+| `ot_retuned` | Three states after a re-tune | 1, 2, 3, then 4 and 5b |
+| `basis_check` | Three states in the larger basis | 1, 2, 3, then 6 and 4 |
 
 A stage label with a suffix, such as `ot_final:cation`, names the charge
 state: `neutral` (*N*), `cation` (*N*−1) or `anion` (*N*+1).
@@ -113,7 +114,17 @@ Three refinements were added after the maleic anhydride case study
    `tuned_on_stable_states` WARN, runs the ω search again from the cached
    stable densities, and re-runs the checkpoint. If no state needs
    re-stabilizing the second time, `tuned_on_stable_states` is PASS, with the
-   old and new ω recorded in `detail`.
+   old and new ω recorded in `detail`. The discarded optimum (ω, J, and
+   both gaps as the unstable state gave them) goes into the WARN's `detail`
+   and into the `pre_retune_*` columns of `gaps.csv`, so the size of the
+   error the loop prevented is on record.
+
+**Re-convergence is itself checked.** The re-run from stabilized orbitals
+first reuses the solver settings that converged the state originally. If
+that stalls, the loop logs `scf_convergence` WARN and escalates: level shift
++ damping, then the second-order solver, both from the stabilized density.
+If neither converges, `scf_convergence` FAIL and the molecule stops there.
+An unconverged state is never passed on to stability analysis.
 
 ### Check 3: spin contamination (`spin_contamination`)
 
@@ -133,9 +144,12 @@ the EA, and therefore ω, mostly reflects the basis set, not the molecule.
 
 **What the loop does.** At the tuned ω: anion HOMO < 0 → PASS, otherwise
 WARN with detail `"anion HOMO > 0: EA and omega are basis-set dependent"`.
+It is logged under the stage that produced the final states (`ot_final` or
+`ot_retuned`), and again under `basis_check` when a larger basis is used.
 This is a WARN, not a FAIL: the number is well defined in its basis and
-still useful, but it needs that caveat. Formaldehyde triggers it (anion HOMO
-+1.49 eV).
+still useful, but it needs that caveat. Formaldehyde triggers it in both
+bases: the anion HOMO is +1.49 eV in def2-SVP and still +0.58 eV in
+def2-SVPD.
 
 ### Check 5: tuning quality (`omega_at_bound`, `tuning_residual_J`)
 
@@ -149,7 +163,8 @@ satisfied.
 - **5a `omega_at_bound`.** If the optimum is within `omega_edge = 0.01`
   bohr⁻¹ of either bound, log WARN, widen the window once from
   [0.05, 0.6] to [0.01, 1.2], and search again. Still at an edge → FAIL.
-  `test_refinement.py` provokes this on purpose.
+  This runs after every search, including a re-tune (logged under
+  `retuning`). `test_refinement.py` provokes it on purpose.
 - **5b `tuning_residual_J`.** J at the optimum ≤ 0.25 eV → PASS;
   ≤ 0.50 eV → WARN; otherwise FAIL.
 
@@ -164,8 +179,11 @@ reported value is not converged.
 
 **What the loop does.** With `--basis-check BASIS`, the three states are
 recomputed at the tuned ω in the larger basis, and the eigenvalue gaps are
-compared. A change above `basis_gap_ev = 0.10` eV → WARN. ω is *not*
-re-tuned in the larger basis; this checks the gap at fixed ω.
+compared. A change above `basis_gap_ev = 0.10` eV → WARN. The
+larger-basis states get the same stability and spin checks as the main
+ones, and the anion is checked for boundness again, since diffuse functions
+are exactly where an anion can change character. ω is *not* re-tuned in
+the larger basis; this checks the gap at fixed ω.
 
 ## 3. Verdict logic
 
@@ -199,10 +217,9 @@ All thresholds live in one dataclass, [`Thresholds`](../ot_rsh_gaps.py):
 | `basis_gap_ev` | 0.10 eV | Check 6 |
 | `stability_retries` | 2 | Check 2 |
 
-> **Known issue:** `s2_deviation` and `stability_retries` are read from a
-> default `Thresholds()` inside `solve()`, not from the instance passed to
-> `tune_omega()`. Changing them on a custom instance currently has no
-> effect. See [known-issues.md](known-issues.md).
+The same instance is passed through `study()`, `tune_omega()`,
+`three_states()` and `solve()`, so a custom value reaches every check that
+uses it.
 
 ## 5. The audit log
 
@@ -268,9 +285,8 @@ Stating the boundaries is part of the verification:
 - **Basis-set completeness**, unless `--basis-check` is given, and even then
   only for the gap at a fixed ω.
 - **Baseline stability.** PBE and B3LYP states are stability-checked only
-  with `--check-baselines`.
-- **Stability in the basis-check basis.** The larger-basis states get the
-  convergence ladder but no stability analysis.
+  with `--check-baselines`. `gaps.md` says so when they were not, and
+  `gaps.csv` records it in `baselines_checked`.
 - **Global minimum.** Stability analysis proves a solution is a *local*
   minimum. A lower state in a different region of orbital space can still
   exist.

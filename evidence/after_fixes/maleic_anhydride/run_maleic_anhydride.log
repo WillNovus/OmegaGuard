@@ -1,0 +1,53 @@
+
+== maleic_anhydride (def2-svp) ==
+    [WARN] pbe:cation/scf_convergence -> diis did not converge; escalating
+    [WARN] pbe:cation/scf_convergence -> diis_fresh_guess did not converge; escalating
+    [PASS] pbe:cation/scf_convergence -> converged with level_shift_damping
+  PBE    eigen gap   2.74 eV | dSCF gap   9.42 eV
+  B3LYP  eigen gap   4.90 eV | dSCF gap   9.89 eV
+  tuning LRC-wPBE ...
+    omega=0.2601  J=0.9679 eV
+    omega=0.3899  J=0.2862 eV
+    omega=0.4702  J=0.2629 eV
+    omega=0.4326  J=0.2216 eV
+    omega=0.4349  J=0.2218 eV
+    omega=0.4316  J=0.2216 eV
+    omega=0.4336  J=0.2217 eV
+    [WARN] ot_final:cation/stability_internal -> re-converging; checking this state at every omega from now on
+    [WARN] ot_final/tuned_on_stable_states -> re-tuning omega from stabilised orbitals (unstable during tuning: cation; discarded optimum: omega=0.4326, J=0.222 eV (J=0.319 eV once re-stabilised), eigen gap=10.70 eV, dSCF gap=10.64 eV)
+    omega=0.2601  J=0.9679 eV
+    [WARN] tuning:cation/stability_internal -> re-converging from stabilised orbitals
+    omega=0.3899  J=0.0699 eV
+    omega=0.4702  J=0.5414 eV
+    omega=0.3950  J=0.0914 eV
+    omega=0.3837  J=0.0629 eV
+    omega=0.3852  J=0.0619 eV
+    omega=0.3862  J=0.0623 eV
+  OT-RSH omega=0.385 | eigen gap 10.28 eV | dSCF gap 10.24 eV | J=0.062 eV
+  re-tuned: discarded omega=0.433 with eigen gap 10.70 eV, dSCF gap 10.64 eV
+  verdict: PASS  (11097 s)
+
+Results written to /tmp/claude-1000/s/208906005093/scratchpad/fix_maleic
+| Molecule | PBE eig. gap | PBE ΔSCF gap | B3LYP eig. gap | OT ω (bohr⁻¹) | OT eig. gap | OT ΔSCF gap | Verdict |
+|---|---|---|---|---|---|---|---|
+| maleic_anhydride | 2.74 | 9.42 | 4.90 | 0.385 | 10.28 | 10.24 | PASS |
+
+All gaps in eV. Verdict details: audit.md / audit.jsonl.
+PBE and B3LYP states were checked for SCF convergence only; run with --check-baselines to add stability and spin checks.
+
+Checks that did not pass cleanly, and refinement actions taken.
+
+| Molecule | Stage | Check | Status | Value | Action / detail |
+|---|---|---|---|---|---|
+| maleic_anhydride | pbe:cation | scf_convergence | WARN |  | diis did not converge; escalating |
+| maleic_anhydride | pbe:cation | scf_convergence | WARN |  | diis_fresh_guess did not converge; escalating |
+| maleic_anhydride | pbe:cation | scf_convergence | PASS |  | converged with level_shift_damping |
+| maleic_anhydride | ot_final:cation | stability_internal | WARN |  | re-converging; checking this state at every omega from now on |
+| maleic_anhydride | ot_final | tuned_on_stable_states | WARN |  | re-tuning omega from stabilised orbitals; unstable during tuning: cation; discarded optimum: omega=0.4326, J=0.222 eV (J=0.319 eV once re-stabilised), eigen gap=10.70 eV, dSCF gap=10.64 eV |
+| maleic_anhydride | tuning:cation | stability_internal | WARN |  | re-converging from stabilised orbitals |
+| maleic_anhydride | ot_retuned | tuned_on_stable_states | PASS | 0.3852 | omega 0.4326 -> 0.3852 |
+
+
+real	185m11.534s
+user	411m20.181s
+sys	22m1.970s
