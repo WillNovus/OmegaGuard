@@ -47,6 +47,7 @@ label is about 9× that. Trained on, errors like this would dominate. Only
 PASS results should become training labels.
 
 → Full walkthrough with timeline and provenance: [docs/case-study.md](docs/case-study.md)
+· The project in one document: [technical whitepaper](docs/whitepaper.md)
 
 <p align="center"><img src="evidence/run3_verified/gaps.png" width="600" alt="Bar chart for maleic anhydride: the PBE eigenvalue gap is 2.7 eV, B3LYP 4.9 eV, the OT-RSH eigenvalue gap 10.3 eV, and the OT-RSH total-energy gap 10.2 eV"></p>
 
@@ -183,6 +184,7 @@ missing. Planned experiments:
 
 | Document | Contents |
 |---|---|
+| [docs/whitepaper.md](docs/whitepaper.md) | **Technical whitepaper:** aims, research questions, state of the art, results so far, limitations, proposed experiments |
 | [docs/science.md](docs/science.md) | The gap problem, range-separated hybrids, the tuning condition, what the demo does and does not show |
 | [docs/verification.md](docs/verification.md) | Every check, stage and threshold; verdict logic; audit-log schema and queries |
 | [docs/case-study.md](docs/case-study.md) | The evidence: maleic anhydride before/after, formaldehyde, the refinement test, provenance |
