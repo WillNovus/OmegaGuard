@@ -16,14 +16,17 @@ Verification (every result is checked before it is trusted):
   1. SCF convergence     - escalating solver ladder; FAIL if nothing converges
   2. Stability analysis  - internal (and RKS->UKS external) instabilities;
                            unstable solutions are re-converged from the
-                           stabilised orbitals
+                           stabilised orbitals (escalating the solver if that
+                           re-convergence stalls), and omega is re-tuned if
+                           the tuned omega rested on an unstable state
   3. Spin contamination  - <S^2> of the open-shell ions vs the exact value
   4. Anion boundness     - a positive anion HOMO means EA (and so omega) is a
                            basis-set artefact
   5. Tuning quality      - J at the optimum is small, and omega is not stuck
-                           at a search bound (bounds are widened once if so)
+                           at a search bound (bounds are widened once if so,
+                           after every search including a re-tune)
   6. Basis convergence   - optional: recompute at the tuned omega in a larger
-                           basis and compare gaps
+                           basis, with checks 1-4, and compare gaps
 
 Each check records PASS / WARN / FAIL, and every refinement action is written
 to an audit log (results/audit.jsonl), so a result can be traced end to end.
@@ -66,6 +69,9 @@ MOLECULES = {
 }
 DEFAULT_SET = ["maleic_anhydride", "benzoquinone", "tcne", "naphthalene", "anthracene"]
 QUICK_SET = ["maleic_anhydride", "benzoquinone"]
+
+DEFAULT_BOUNDS = (0.05, 0.6)   # omega search window, bohr^-1
+WIDE_BOUNDS = (0.01, 1.2)      # used once if the optimum sits on an edge
 
 
 # ------------------------------------------------------------- thresholds --
@@ -175,6 +181,16 @@ _DM_CACHE: dict[tuple[str, str, int], np.ndarray] = {}
 _STICKY_STABILITY: set[tuple[str, str, str, int]] = set()
 
 
+def reset_caches() -> None:
+    """Forget cached densities and sticky-stability flags.
+
+    study() calls this per molecule, so results never depend on what ran
+    earlier in the same process.
+    """
+    _DM_CACHE.clear()
+    _STICKY_STABILITY.clear()
+
+
 def _build(atoms: str, basis: str, xc: str, charge: int, omega: float | None):
     n_neutral = gto.M(atom=atoms, basis="sto-3g", verbose=0).nelectron
     spin = (n_neutral - charge) % 2  # doublet for odd electron counts
@@ -198,33 +214,77 @@ def _frontier(mf, open_shell: bool) -> tuple[float, float]:
     return float(occ.max()), float(vir.min())
 
 
+# Check 1: solver ladder for a fresh SCF. Each rung runs only if the one
+# before it failed. Entries: (name, attribute overrides or None for the
+# second-order solver, start from the cached density?).
+_LADDER = (
+    ("diis", {}, True),
+    ("diis_fresh_guess", {"init_guess": "atom"}, False),
+    ("level_shift_damping", {"level_shift": 0.3, "damp": 0.5, "max_cycle": 300}, False),
+    ("second_order", None, False),
+)
+# Escalation when re-converging from stabilised orbitals stalls. Both rungs
+# start from the stabilised density.
+_RESTAB_LADDER = (
+    ("restab_level_shift_damping", {"level_shift": 0.3, "damp": 0.5, "max_cycle": 300}),
+    ("restab_second_order", None),
+)
+
+
+def _run_rung(atoms: str, basis: str, xc: str, charge: int,
+              omega: float | None, opts: dict | None, dm0):
+    """Build a fresh SCF object, apply one rung's settings, and run it."""
+    mol, mf = _build(atoms, basis, xc, charge, omega)
+    if opts is None:              # second-order (Newton) solver
+        mf = mf.newton()
+    else:
+        for k, v in opts.items():
+            setattr(mf, k, v)
+    mf.kernel(dm0=dm0)
+    return mol, mf
+
+
+def _reconverge(mf, dm, atoms: str, basis: str, xc: str, charge: int,
+                omega: float | None, log: AuditLog, molecule: str, tag: str):
+    """Re-converge from stabilised orbitals, and escalate if that stalls.
+
+    The first attempt reuses the solver settings that converged the state in
+    the first place. A result is only accepted if it converged.
+    """
+    mf.kernel(dm0=dm)
+    if mf.converged:
+        return mf
+    log.add(molecule, tag, "scf_convergence", "WARN",
+            action="re-convergence from stabilised orbitals stalled; escalating")
+    for name, opts in _RESTAB_LADDER:
+        _, mf = _run_rung(atoms, basis, xc, charge, omega, opts, dm)
+        if mf.converged:
+            log.add(molecule, tag, "scf_convergence", "PASS",
+                    action=f"re-converged with {name}")
+            return mf
+        log.add(molecule, tag, "scf_convergence", "WARN",
+                action=f"{name} did not converge; escalating")
+    log.add(molecule, tag, "scf_convergence", "FAIL",
+            detail="could not re-converge from stabilised orbitals")
+    raise ScfFailure(f"{molecule} {tag}: re-convergence from stabilised orbitals failed")
+
+
 def solve(atoms: str, basis: str, xc: str, charge: int, omega: float | None,
           log: AuditLog, molecule: str, stage: str,
           check_stability: bool = False,
-          thr: Thresholds = Thresholds()) -> ScfResult:
+          thr: Thresholds | None = None) -> ScfResult:
     """One charge state, with a convergence ladder and optional stability check."""
+    thr = thr or Thresholds()
     key = (atoms, basis, charge)
     label = {0: "neutral", 1: "cation", -1: "anion"}[charge]
     tag = f"{stage}:{label}"
 
-    # Check 1: convergence ladder. Each rung is tried only if the last failed.
-    ladder = [
-        ("diis", {}, _DM_CACHE.get(key)),
-        ("diis_fresh_guess", {"init_guess": "atom"}, None),
-        ("level_shift_damping", {"level_shift": 0.3, "damp": 0.5,
-                                 "max_cycle": 300}, None),
-        ("second_order", None, None),
-    ]
+    # Check 1: convergence ladder.
     mol = mf = None
     solver = None
-    for name, opts, dm0 in ladder:
-        mol, mf = _build(atoms, basis, xc, charge, omega)
-        if opts is None:          # second-order (Newton) solver
-            mf = mf.newton()
-        else:
-            for k, v in opts.items():
-                setattr(mf, k, v)
-        mf.kernel(dm0=dm0)
+    for name, opts, use_cache in _LADDER:
+        dm0 = _DM_CACHE.get(key) if use_cache else None
+        mol, mf = _run_rung(atoms, basis, xc, charge, omega, opts, dm0)
         if mf.converged:
             solver = name
             break
@@ -247,6 +307,7 @@ def solve(atoms: str, basis: str, xc: str, charge: int, omega: float | None,
     stab_key = (atoms, basis, xc, charge)
     sticky = stab_key in _STICKY_STABILITY
     if check_stability or sticky:
+        stable_int = stable_ext = False
         for attempt in range(thr.stability_retries + 1):
             if open_shell:
                 mo_new, _, stable_int, _ = mf.stability(return_status=True)
@@ -267,11 +328,10 @@ def solve(atoms: str, basis: str, xc: str, charge: int, omega: float | None,
                 note = "re-converging from stabilised orbitals"
             log.add(molecule, tag, "stability_internal", "WARN", action=note)
             dm = mf.make_rdm1(mo_new, mf.mo_occ)
-            mf.kernel(dm0=dm)
+            mf = _reconverge(mf, dm, atoms, basis, xc, charge, omega,
+                             log, molecule, tag)
             result = ScfResult(mf.e_tot, *_frontier(mf, open_shell),
                                solver=solver + "+restabilised")
-        else:
-            stable_int = False
         result.stable = bool(stable_int)
         if stable_int and check_stability:   # PASS records only for checkpoints
             log.add(molecule, tag, "stability_internal", "PASS")
@@ -302,6 +362,7 @@ class ThreeStates:
     neutral: ScfResult
     cation: ScfResult
     anion: ScfResult
+    stage: str = ""                # audit-log stage these states came from
 
     @property
     def ip(self) -> float:  # Hartree
@@ -326,71 +387,138 @@ class ThreeStates:
 
 def three_states(atoms: str, basis: str, xc: str, omega: float | None,
                  log: AuditLog, molecule: str, stage: str,
-                 final: bool = False) -> ThreeStates:
-    return ThreeStates(*(solve(atoms, basis, xc, q, omega, log, molecule, stage,
-                               check_stability=final) for q in (0, 1, -1)))
+                 final: bool = False, thr: Thresholds | None = None) -> ThreeStates:
+    states = [solve(atoms, basis, xc, q, omega, log, molecule, stage,
+                    check_stability=final, thr=thr) for q in (0, 1, -1)]
+    return ThreeStates(*states, stage=stage)
+
+
+def _restabilised(s: ThreeStates) -> list[str]:
+    """Charge states that had to be re-converged to a stable solution."""
+    return [lbl for lbl, st in zip(("neutral", "cation", "anion"),
+                                   (s.neutral, s.cation, s.anion))
+            if "restabilised" in st.solver]
 
 
 # ------------------------------------------------------------------ tuning --
+@dataclass
+class Tuning:
+    """Every J(omega) evaluation of a tuning run, and what a re-tune replaced.
+
+    Pass 0 is the first search (including a widened search, which evaluates
+    the same states). Pass 1 exists only after a re-tune: its points come from
+    re-stabilised states, so they lie on a different J(omega) curve and must
+    not be mixed with pass 0.
+    """
+    points: list[tuple[int, float, float]] = field(default_factory=list)
+    # (pass, omega in bohr^-1, J^2 in Hartree^2), in evaluation order
+    retuned: bool = False
+    pre_retune: dict | None = None   # the discarded optimum (energies in eV)
+
+    @property
+    def final_pass(self) -> int:
+        return max((p for p, _, _ in self.points), default=0)
+
+    def curve(self, pass_no: int | None = None) -> np.ndarray:
+        """Array of (omega, J^2) sorted by omega, for one pass (default: final)."""
+        if pass_no is None:
+            pass_no = self.final_pass
+        pts = sorted((w, j2) for p, w, j2 in self.points if p == pass_no)
+        return np.array(pts, dtype=float).reshape(-1, 2)
+
+
 def tune_omega(atoms: str, basis: str, log: AuditLog, molecule: str,
                thr: Thresholds, xc: str = "LRC-wPBE",
-               bounds=(0.05, 0.6), tol=3e-3):
-    """Minimise J^2 over omega (bohr^-1). Widens the bounds once if the
-    optimum lands on an edge. Returns (omega, final_states, trace)."""
-    trace: list[tuple[float, float]] = []
+               bounds=DEFAULT_BOUNDS, tol=3e-3):
+    """Minimise J^2 over omega (bohr^-1).
+
+    After every search, an optimum on a search bound widens the window once
+    (check 5a). If any state at the optimum had to be re-stabilised, omega
+    was tuned against a saddle point, so it is tuned again from the stable
+    states. Returns (omega, final_states, tuning) with tuning a Tuning record.
+    """
+    tuning = Tuning()
+    evaluated: dict[float, ThreeStates] = {}
+    pass_no = 0
 
     def objective(w: float) -> float:
         # The first evaluation is a stability probe on all three states, so
         # an unstable state is caught before tuning runs on top of it.
-        probe = not trace
-        j2 = three_states(atoms, basis, xc, w, log, molecule,
-                          "tuning_probe" if probe else "tuning", final=probe).j2
-        trace.append((w, j2))
-        print(f"    omega={w:.4f}  J={np.sqrt(j2) * HARTREE_TO_EV:.4f} eV", flush=True)
-        return j2
+        probe = not tuning.points
+        s = three_states(atoms, basis, xc, w, log, molecule,
+                         "tuning_probe" if probe else "tuning", final=probe,
+                         thr=thr)
+        evaluated[w] = s
+        tuning.points.append((pass_no, w, s.j2))
+        print(f"    omega={w:.4f}  J={np.sqrt(s.j2) * HARTREE_TO_EV:.4f} eV", flush=True)
+        return s.j2
 
     def search(lo: float, hi: float) -> float:
         res = minimize_scalar(objective, bounds=(lo, hi), method="bounded",
                               options={"xatol": tol})
         return float(res.x)
 
-    w = search(*bounds)
-    # Check 5a: optimum stuck at a search bound -> widen once and retry.
-    if min(w - bounds[0], bounds[1] - w) < thr.omega_edge:
-        bounds = (0.01, 1.2)
-        log.add(molecule, "tuning", "omega_at_bound", "WARN", value=w,
-                action=f"widening search to {bounds}")
-        w = search(*bounds)
-        edge = min(w - bounds[0], bounds[1] - w) < thr.omega_edge
-        log.add(molecule, "tuning", "omega_at_bound",
-                "FAIL" if edge else "PASS", value=w)
-    else:
-        log.add(molecule, "tuning", "omega_at_bound", "PASS", value=w)
+    def at_edge(w: float, b) -> bool:
+        return min(w - b[0], b[1] - w) < thr.omega_edge
 
-    final = three_states(atoms, basis, xc, w, log, molecule, "ot_final", final=True)
+    def checked_search(b, stage: str):
+        """Search, then check 5a: widen the window once if omega is on an edge."""
+        w = search(*b)
+        if not at_edge(w, b):
+            log.add(molecule, stage, "omega_at_bound", "PASS", value=w)
+            return w, b
+        if tuple(b) == WIDE_BOUNDS:
+            log.add(molecule, stage, "omega_at_bound", "FAIL", value=w,
+                    detail=f"optimum at the edge of the widest window {WIDE_BOUNDS}")
+            return w, b
+        b = WIDE_BOUNDS
+        log.add(molecule, stage, "omega_at_bound", "WARN", value=w,
+                action=f"widening search to {b}")
+        w = search(*b)
+        log.add(molecule, stage, "omega_at_bound",
+                "FAIL" if at_edge(w, b) else "PASS", value=w)
+        return w, b
+
+    w, bounds = checked_search(bounds, "tuning")
+    final = three_states(atoms, basis, xc, w, log, molecule, "ot_final",
+                         final=True, thr=thr)
 
     # Refinement: if any state had to be re-converged to a stable solution,
     # omega was tuned against a saddle point. The cache now holds the stable
     # densities, so tune again from them (once) and re-verify.
-    restabilised = [lbl for lbl, st in zip(("neutral", "cation", "anion"),
-                                           (final.neutral, final.cation, final.anion))
-                    if "restabilised" in st.solver]
+    restabilised = _restabilised(final)
     if restabilised:
         w_old = w
+        # What an unverified pipeline would have reported: the search's own
+        # evaluation at the optimum (minimize_scalar returns an evaluated point).
+        before = evaluated.get(w_old) or evaluated[
+            min(evaluated, key=lambda x: abs(x - w_old))]
+        tuning.retuned = True
+        tuning.pre_retune = {
+            "omega": w_old,
+            "J_eV": float(np.sqrt(before.j2) * HARTREE_TO_EV),
+            "eigen_gap_eV": before.eigen_gap * HARTREE_TO_EV,
+            "dscf_gap_eV": before.delta_scf_gap * HARTREE_TO_EV,
+            "J_restabilised_eV": float(np.sqrt(final.j2) * HARTREE_TO_EV),
+        }
+        p = tuning.pre_retune
         log.add(molecule, "ot_final", "tuned_on_stable_states", "WARN",
                 action="re-tuning omega from stabilised orbitals",
-                detail=f"unstable during tuning: {', '.join(restabilised)}")
-        w = search(*bounds)
+                detail=(f"unstable during tuning: {', '.join(restabilised)}; "
+                        f"discarded optimum: omega={w_old:.4f}, "
+                        f"J={p['J_eV']:.3f} eV (J={p['J_restabilised_eV']:.3f} eV "
+                        f"once re-stabilised), eigen gap={p['eigen_gap_eV']:.2f} eV, "
+                        f"dSCF gap={p['dscf_gap_eV']:.2f} eV"))
+        pass_no = 1
+        w, bounds = checked_search(bounds, "retuning")
         final = three_states(atoms, basis, xc, w, log, molecule, "ot_retuned",
-                             final=True)
-        still = [lbl for lbl, st in zip(("neutral", "cation", "anion"),
-                                        (final.neutral, final.cation, final.anion))
-                 if "restabilised" in st.solver]
+                             final=True, thr=thr)
+        still = _restabilised(final)
         log.add(molecule, "ot_retuned", "tuned_on_stable_states",
                 "WARN" if still else "PASS", value=w,
                 detail=f"omega {w_old:.4f} -> {w:.4f}"
                 + (f"; still re-stabilised: {', '.join(still)}" if still else ""))
-    return w, final, sorted(trace)
+    return w, final, tuning
 
 
 # ------------------------------------------------------------------- study --
@@ -412,8 +540,20 @@ def verdict(records: list[dict]) -> tuple[str, int, int, str]:
     return status, len(warns), len(fails), ";".join(flags)
 
 
+def _check_anion_bound(log: AuditLog, name: str, stage: str,
+                       s: ThreeStates) -> None:
+    """Check 4: a positive anion HOMO means the extra electron is unbound."""
+    anion_homo_ev = s.anion.homo * HARTREE_TO_EV
+    log.add(name, stage, "anion_bound",
+            "PASS" if anion_homo_ev < 0 else "WARN", value=anion_homo_ev,
+            threshold=0.0,
+            detail=None if anion_homo_ev < 0 else
+            "anion HOMO > 0: EA and omega are basis-set dependent")
+
+
 def study(name: str, basis: str, log: AuditLog, thr: Thresholds,
           basis_check: str | None, check_baselines: bool = False) -> dict:
+    reset_caches()
     atoms = geometry_from_smiles(MOLECULES[name])
     row: dict = {"molecule": name, "basis": basis}
 
@@ -421,30 +561,27 @@ def study(name: str, basis: str, log: AuditLog, thr: Thresholds,
     # opt-in because it roughly doubles the run time.
     for label, xc in (("pbe", "PBE"), ("b3lyp", "B3LYP")):
         s = three_states(atoms, basis, xc, None, log, name, label,
-                         final=check_baselines)
+                         final=check_baselines, thr=thr)
         row[f"{label}_eigen_gap_eV"] = ev(s.eigen_gap)
         row[f"{label}_dscf_gap_eV"] = ev(s.delta_scf_gap)
         print(f"  {xc:6s} eigen gap {ev(s.eigen_gap):6.2f} eV | "
               f"dSCF gap {ev(s.delta_scf_gap):6.2f} eV", flush=True)
 
     print("  tuning LRC-wPBE ...", flush=True)
-    w, s, trace = tune_omega(atoms, basis, log, name, thr)
+    w, s, tuning = tune_omega(atoms, basis, log, name, thr)
     j_ev = float(np.sqrt(s.j2) * HARTREE_TO_EV)
 
-    # Check 5b: how well the tuning condition is actually satisfied.
+    # Check 5b: how well the tuning condition is actually satisfied, logged
+    # under the stage the final states came from (ot_final or ot_retuned).
     j_status = ("PASS" if j_ev <= thr.j_warn_ev
                 else "WARN" if j_ev <= thr.j_fail_ev else "FAIL")
-    log.add(name, "ot_final", "tuning_residual_J", j_status, value=j_ev,
+    log.add(name, s.stage, "tuning_residual_J", j_status, value=j_ev,
             threshold=thr.j_warn_ev)
 
     # Check 4: anion boundness at the tuned omega.
-    anion_homo_ev = s.anion.homo * HARTREE_TO_EV
-    log.add(name, "ot_final", "anion_bound",
-            "PASS" if anion_homo_ev < 0 else "WARN", value=anion_homo_ev,
-            threshold=0.0,
-            detail=None if anion_homo_ev < 0 else
-            "anion HOMO > 0: EA and omega are basis-set dependent")
+    _check_anion_bound(log, name, s.stage, s)
 
+    pre = tuning.pre_retune or {}
     row.update({
         "omega_opt_bohr-1": round(w, 4),
         "ot_eigen_gap_eV": ev(s.eigen_gap),
@@ -452,23 +589,38 @@ def study(name: str, basis: str, log: AuditLog, thr: Thresholds,
         "ot_ip_eV": ev(s.ip),
         "ot_ea_eV": ev(s.ea),
         "ot_J_eV": round(j_ev, 4),
+        # What a re-tune replaced: the optimum found on an unstable state.
+        "retuned": tuning.retuned,
+        "pre_retune_omega_bohr-1": round(pre["omega"], 4) if pre else "",
+        "pre_retune_eigen_gap_eV": round(pre["eigen_gap_eV"], 3) if pre else "",
+        "pre_retune_dscf_gap_eV": round(pre["dscf_gap_eV"], 3) if pre else "",
+        "pre_retune_J_eV": round(pre["J_eV"], 4) if pre else "",
     })
 
-    # Check 6 (optional): basis-set convergence at the tuned omega.
+    # Check 6 (optional): basis-set convergence at the tuned omega, with the
+    # same stability, spin and boundness checks as the main basis.
     if basis_check:
         print(f"  basis check in {basis_check} ...", flush=True)
         b = three_states(atoms, basis_check, "LRC-wPBE", w, log, name,
-                         "basis_check")
+                         "basis_check", final=True, thr=thr)
         d_gap = abs(ev(b.eigen_gap) - row["ot_eigen_gap_eV"])
         row[f"ot_eigen_gap_{basis_check}_eV"] = ev(b.eigen_gap)
         log.add(name, "basis_check", "basis_convergence",
                 "PASS" if d_gap <= thr.basis_gap_ev else "WARN",
                 value=d_gap, threshold=thr.basis_gap_ev,
                 detail=f"{basis} -> {basis_check}")
+        _check_anion_bound(log, name, "basis_check", b)
+
+    # PBE/B3LYP columns are stability-checked only with --check-baselines.
+    row["baselines_checked"] = check_baselines
 
     print(f"  OT-RSH omega={w:.3f} | eigen gap {row['ot_eigen_gap_eV']:.2f} eV | "
           f"dSCF gap {row['ot_dscf_gap_eV']:.2f} eV | J={j_ev:.3f} eV", flush=True)
-    row["_trace"] = trace
+    if tuning.retuned:
+        print(f"  re-tuned: discarded omega={pre['omega']:.3f} with eigen gap "
+              f"{pre['eigen_gap_eV']:.2f} eV, dSCF gap {pre['dscf_gap_eV']:.2f} eV",
+              flush=True)
+    row["_tuning"] = tuning
     return row
 
 
@@ -535,8 +687,11 @@ def main() -> None:
                 f"| {r['ot_dscf_gap_eV']:.2f} | {r['verdict']} |")
         else:
             lines.append(f"| {r['molecule']} | – | – | – | – | – | – | {r['verdict']} |")
-    (out / "gaps.md").write_text(
-        "\n".join(lines) + "\n\nAll gaps in eV. Verdict details: audit.md / audit.jsonl.\n")
+    notes = "All gaps in eV. Verdict details: audit.md / audit.jsonl.\n"
+    if not args.check_baselines:
+        notes += ("PBE and B3LYP states were checked for SCF convergence only; "
+                  "run with --check-baselines to add stability and spin checks.\n")
+    (out / "gaps.md").write_text("\n".join(lines) + "\n\n" + notes)
 
     # Plots
     try:
@@ -562,11 +717,20 @@ def main() -> None:
             fig.tight_layout()
             fig.savefig(out / "gaps.png", dpi=150)
 
+            # One curve per molecule: the final tuning pass. A pass discarded
+            # by a re-tune was computed on an unstable state, so it is drawn
+            # separately (dashed) instead of being joined to the final curve.
             fig, ax = plt.subplots(figsize=(6, 4))
             for r in ok:
-                t = np.array(r["_trace"])
-                ax.plot(t[:, 0], np.sqrt(t[:, 1]) * HARTREE_TO_EV, "o-", ms=3,
-                        label=r["molecule"])
+                tun = r["_tuning"]
+                t = tun.curve()
+                line, = ax.plot(t[:, 0], np.sqrt(t[:, 1]) * HARTREE_TO_EV, "o-",
+                                ms=3, label=r["molecule"])
+                if tun.retuned:
+                    d = tun.curve(0)
+                    ax.plot(d[:, 0], np.sqrt(d[:, 1]) * HARTREE_TO_EV, "o--", ms=3,
+                            color=line.get_color(), alpha=0.45,
+                            label=f"{r['molecule']}: discarded pass (unstable state)")
             ax.set_xlabel("ω (bohr⁻¹)")
             ax.set_ylabel("J(ω) (eV)")
             ax.set_title("Tuning curves")
