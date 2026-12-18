@@ -50,7 +50,7 @@ wrong electronic state.
 
 | | What it is | Why it matters |
 |---|---|---|
-| **Non-empirical gaps on an open stack** | OT-RSH with LRC-ωPBE in PySCF, geometries from RDKit, ~590 lines in one file | No commercial codes needed. Readable end to end; a working reference for the method. |
+| **Non-empirical gaps on an open stack** | OT-RSH with LRC-ωPBE in PySCF, geometries from RDKit, ~750 lines in one file | No commercial codes needed. Readable end to end; a working reference for the method. |
 | **Verification as code** | Six physics checks: SCF convergence, stability, spin contamination, anion boundness, tuning quality, basis convergence | Errors that look reasonable are caught, not just crashes. |
 | **Refinement, not just rejection** | Solver escalation ladder, re-convergence from stabilized orbitals, sticky stability, window widening, automatic re-tuning | Most problems are fixed automatically. Results are discarded only when nothing works. |
 | **Graded verdicts** | PASS / WARN / FAIL per molecule, with `check@stage` flags | Downstream users can filter: PASS for training labels, WARN with stated caveats, FAIL never. |
